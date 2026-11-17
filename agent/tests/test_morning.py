@@ -29,9 +29,9 @@ def ex_cfg(session, name):
 
 UPPER_A = [("Chest Press (Macchina)", [s(20, 12)] * 4), ("Croci (Macchina)", [s(5, 12)] * 3)]
 LOWER_A = [("Leg Press Orizzontale (Macchina)", [s(40, 10)] * 4), ("Leg Extension (Macchina)", [s(10, 12)] * 3)]
-UPPER_B = [("Trazione verticale (macchina)", [s(25, 12)] * 4), ("Curl Bicipiti (Manubrio)", [s(9, 12)] * 3)]
+UPPER_B = [("Trazione verticale (macchina)", [s(25, 12)] * 4), ("Curl Bicipiti (Manubrio)", [s(18, 12)] * 3)]
 UPPER_C = [("Alzate Laterali (Macchina)", [s(10, 12)] * 3), ("Macchina Spalle Ignota", [s(5, 10)] * 4)]
-LOWER_B = [("Hip Thrust (macchina)", [s(30, 12)] * 3), ("Step Up Manubrio", [s(3, 12)] * 6)]
+LOWER_B = [("Hip Thrust (macchina)", [s(30, 12)] * 3), ("Step Up Manubrio", [s(6, 12)] * 6)]
 
 
 class TestTime(unittest.TestCase):
@@ -42,6 +42,14 @@ class TestTime(unittest.TestCase):
 
 
 class TestClassify(unittest.TestCase):
+    def test_reconstructed_sessions_ignored(self):
+        ws = [wk("2026-09-13T10:00:00Z", UPPER_B, "Upper B - Schiena e bicipiti (ricostruita)"),
+              wk("2026-10-02T10:00:00Z", [("Pushdown Tricipiti con Corda", [s(6, 12)] * 4)], "Pushdown con corda (ricostruita, parziale)"),
+              wk("2026-10-13T10:00:00Z", UPPER_A)]
+        cl = morning.classify(ws, SCHEDA)
+        self.assertEqual([l for _w, l in cl], ["Upper A"])
+        self.assertEqual(morning.history_for(ex_cfg("Upper B", "Trazione verticale (macchina)"), cl, SCHEDA), [])
+
     def test_by_exercises_not_title(self):
         ws = [wk("2026-09-01T10:00:00Z", UPPER_B, title="Gambe (titolo sbagliato)")]
         self.assertEqual(morning.classify(ws, SCHEDA)[0][1], "Upper B")
@@ -148,7 +156,7 @@ class TestSuggest(unittest.TestCase):
         self.assertEqual(a["goal"], "STEP CONFERMATO: porta la routine a 27,5 kg")
         self.assertEqual(a["update"], "27,5 kg")
         a = self.adv("Upper B", "Curl Bicipiti (Manubrio)", ws)
-        self.assertEqual((a["load"], a["update"]), ("10 kg per mano", "10 kg"))
+        self.assertEqual((a["load"], a["update"]), ("10 kg per mano (in Hevy 20 kg totali)", "20 kg"))
 
     def test_step_repeated_until_a_session_at_the_new_load(self):
         ws = [wk("2026-09-01T10:00:00Z", UPPER_B), wk("2026-09-05T10:00:00Z", UPPER_B), wk("2026-09-09T10:00:00Z", UPPER_B)]
@@ -261,10 +269,10 @@ class TestSuggest(unittest.TestCase):
 
     def test_loads_come_from_hevy_not_from_scheda(self):
         # v18: nessun carico di partenza in scheda, la base è l'ultima seduta valida
-        curl8 = [("Curl Bicipiti (Manubrio)", [s(8, 12)] * 3)]
+        curl8 = [("Curl Bicipiti (Manubrio)", [s(16, 12)] * 3)]   # totale dei due manubri
         ws = [wk("2026-10-13T10:00:00Z", curl8), wk("2026-10-23T10:00:00Z", curl8)]
         a = self.adv("Upper B", "Curl Bicipiti (Manubrio)", ws, today=D(2026, 10, 26))
-        self.assertEqual(a["goal"], "STEP CONFERMATO: porta la routine a 9 kg")
+        self.assertEqual(a["goal"], "STEP CONFERMATO: porta la routine a 18 kg")
 
     def test_plates_unit(self):
         self.assertEqual(morning.fmt_loads([22.5] * 3, "kg di dischi"), "22,5 kg di dischi (11,25 per lato)")
@@ -275,8 +283,9 @@ class TestSuggest(unittest.TestCase):
         self.assertEqual(a["goal"], "mantieni corpo libero, al tetto")
 
     def test_hevy_total_of_two_dumbbells(self):
-        ws = [wk("2026-10-10T10:00:00Z", [("Stacco da Terra Rumeno (Manubrio)", [s(8, 12)] * 3)]),   # per mano
-              wk("2026-10-19T10:00:00Z", [("Stacco da Terra Rumeno (Manubrio)", [s(16, 12)] * 3)])]  # totale
+        # v19: in Hevy sempre il totale dei due manubri, anche nelle sedute di ottobre
+        ws = [wk("2026-10-10T10:00:00Z", [("Stacco da Terra Rumeno (Manubrio)", [s(16, 12)] * 3)]),
+              wk("2026-10-19T10:00:00Z", [("Stacco da Terra Rumeno (Manubrio)", [s(16, 12)] * 3)])]
         a = self.adv("Lower B", "Stacco da Terra Rumeno (Manubrio)", ws, today=D(2026, 10, 26))
         self.assertEqual(a["load"], "9 kg per mano (in Hevy 18 kg totali)")
         self.assertEqual(a["goal"], "STEP CONFERMATO: porta la routine a 18 kg")
@@ -365,7 +374,7 @@ class TestMessage(unittest.TestCase):
     def test_upper_c_new_exercises(self):
         m = self.msg([wk("2026-09-01T10:00:00Z", UPPER_B)], D(2026, 9, 2))
         self.assertIn("Oggi: Upper C", m)
-        self.assertIn("Lento in Avanti Seduto (Macchina) — 3x10-12 — taratura", m)
+        self.assertIn("Lento in Avanti (Macchina a Dischi) — 3x10-12 — taratura", m)
         self.assertIn("Rinforzo spalla a inizio seduta", m)
         self.assertNotIn("Tirata verticale", m)
 
@@ -391,11 +400,20 @@ class TestMessage(unittest.TestCase):
         self.assertNotIn("Estensione Tricipiti Sopra la Testa (Cavo)", names)
         uc = [e["name"] for e in SCHEDA["sessions"]["Upper C"]["exercises"]]
         self.assertIn("Rematore Verticale (Bilanciere)", uc)
-        self.assertIn("Lento in Avanti Seduto (Macchina)", uc)
+        self.assertIn("Lento in Avanti (Macchina a Dischi)", uc)
+        self.assertNotIn("Lento in Avanti Seduto (Macchina)", uc)
         self.assertNotIn("Tirata verticale a presa neutra", uc)
 
-    def test_v18_structure(self):
-        self.assertEqual(SCHEDA["version"], "v18")
+    def test_v19_structure(self):
+        self.assertEqual(SCHEDA["version"], "v19")
+        lento = ex_cfg("Upper C", "Lento in Avanti (Macchina a Dischi)")
+        self.assertEqual((lento["unit"], lento["step_kg"], lento["hevy_template_ids"]), ("kg totali dischi", 5, ["059E835D"]))
+        for sess, name in (("Upper A", "Croci (Manubrio)"), ("Upper B", "Curl Bicipiti (Manubrio)"),
+                           ("Upper C", "Panca Inclinata (Manubrio), 30°"), ("Lower B", "Stacco da Terra Rumeno (Manubrio)"),
+                           ("Lower B", "Step Up Manubrio")):
+            self.assertEqual(morning.total_from(ex_cfg(sess, name)), D.min, name)
+        self.assertIsNone(morning.total_from(ex_cfg("Upper A", "Panca Inclinata (Multipower)")))
+        self.assertEqual(ex_cfg("Upper A", "Panca Inclinata (Multipower)")["unit"], "kg di dischi")
         self.assertNotIn("version_datetime", SCHEDA)
         for sess in SCHEDA["sessions"].values():
             for e in sess["exercises"]:
@@ -429,7 +447,7 @@ class TestMessage(unittest.TestCase):
 
     def test_two_steps_in_the_same_session(self):
         # più esercizi con step confermato nella stessa seduta: tutti nell'elenco finale
-        a = [("Trazione verticale (macchina)", [s(32.5, 12)] * 3), ("Curl Bicipiti (Manubrio)", [s(9, 12)] * 3),
+        a = [("Trazione verticale (macchina)", [s(32.5, 12)] * 3), ("Curl Bicipiti (Manubrio)", [s(18, 12)] * 3),
              ("Bicipiti Martello (Cavo)", [s(12.5, 12)] * 3)]
         ws = [wk("2026-11-03T10:00:00Z", UPPER_A), wk("2026-11-04T10:00:00Z", a),
               wk("2026-11-06T10:00:00Z", a), wk("2026-11-07T10:00:00Z", LOWER_B)]
@@ -438,7 +456,7 @@ class TestMessage(unittest.TestCase):
         lines, _, _, _ = morning.session_block("Upper B", cl, SCHEDA, D(2026, 11, 8), "normal", None, extra)
         self.assertEqual([n for n, _v in extra["updates"]],
                          ["Trazione verticale (macchina)", "Curl Bicipiti (Manubrio)", "Bicipiti Martello (Cavo)"])
-        self.assertEqual(dict(extra["updates"])["Curl Bicipiti (Manubrio)"], "10 kg")
+        self.assertEqual(dict(extra["updates"])["Curl Bicipiti (Manubrio)"], "20 kg")
 
     def test_tbar_note_from_november_3(self):
         ws = [wk("2026-10-31T10:00:00Z", LOWER_A)]
@@ -515,9 +533,9 @@ class TestRoutines(unittest.TestCase):
         self.assertTrue(any(d.startswith("Face Pull 2x 10 kg (scheda 3x") for d in diffs))
 
     def test_extra_and_suspended_exercises_reported(self):
-        ws = [wkt("2026-10-16T10:00:00Z", [("Lento in Avanti Seduto (Macchina)", "T4", [s(12.5, 12)] * 3),
+        ws = [wkt("2026-10-16T10:00:00Z", [("Lento in Avanti (Macchina a Dischi)", "059E835D", [s(20, 12)] * 3),
                                            ("Tirata verticale a presa neutra", "T5", [s(27.5, 12)] * 3)])]
-        rt = [routine("Giorno 4 - Upper C", [("Seated Shoulder Press (Machine)", "T4", [s(12.5, 12)] * 3),
+        rt = [routine("Giorno 4 - Upper C", [("Shoulder Press (Machine Plates)", "059E835D", [s(20, 12)] * 3),
                                               ("Neutral Grip Lat Pulldown", "T5", [s(27.5, 12)] * 3)])]
         _, _, _, diffs = self.block(ws, rt, "Upper C")
         self.assertFalse([d for d in diffs if d.startswith("Lento")])
@@ -529,6 +547,29 @@ class TestRoutines(unittest.TestCase):
         lines, _, _, _ = self.block(ws, rt, "Lower B")
         line = [l for l in lines if l.startswith("- Step Up")][0]
         self.assertIn("— 3x10-12 per gamba — 7 kg per mano (in Hevy 14 kg totali)", line)
+
+    def test_future_scheda_routines_ignored(self):
+        # le routine della scheda futura ("30/11 - 2 Lower A") non sostituiscono "Giorno 2 - Lower A"
+        rt = [routine("30/11 - 2 Lower A (quadricipiti)", [("Leg Extension (Machine)", "T7", [s(40, 12)] * 3)]),
+              routine("Giorno 2 - Lower A", [("Leg Extension (Machine)", "T7", [s(25, 12)] * 3)])]
+        self.assertEqual(morning.routine_for("Lower A", rt, "Giorno")["title"], "Giorno 2 - Lower A")
+        self.assertEqual(morning.routine_for("Lower A", rt)["title"], "30/11 - 2 Lower A (quadricipiti)")
+        ws = [wkt("2026-10-22T10:00:00Z", [("Leg Extension (Macchina)", "T7", [s(25, 10)] * 3)])]
+        lines, _, _, _ = self.block(ws, rt, "Lower A", D(2026, 10, 24))
+        self.assertIn("— 25 kg", [l for l in lines if l.startswith("- Leg Extension")][0])
+
+    def test_plate_machine_shoulder_press_ignores_old_machine(self):
+        # il vecchio Lento a pacco pesi resta solo storico: niente confronto di carichi
+        ws = [wkt("2026-10-24T10:00:00Z", [("Lento in Avanti Seduto (Macchina)", "9237BAD1", [s(12.5, 12)] * 3)]),
+              wkt("2026-11-09T10:00:00Z", [("Lento in Avanti (Macchina a Dischi)", "059E835D", [s(20, 12)] * 3)]),
+              wkt("2026-11-17T10:00:00Z", [("Lento in Avanti (Macchina a Dischi)", "059E835D", [s(20, 12)] * 3)])]
+        rt = [routine("Giorno 4 - Upper C", [("Shoulder Press (Machine Plates)", "059E835D",
+                                              [s(5, 10, "warmup"), s(10, 8, "warmup")] + [s(20, 12)] * 3)])]
+        lines, _, _, diffs = self.block(ws, rt, "Upper C", D(2026, 11, 18))
+        line = [l for l in lines if l.startswith("- Lento")][0]
+        self.assertIn("— 25 kg totali di dischi (12,5 per lato) (STEP CONFERMATO: porta la routine a 25 kg", line)
+        self.assertNotIn("12,5 kg", line.split("ultima volta")[1])
+        self.assertFalse([d for d in diffs if d.startswith("Lento")])
 
     def test_deload_applies_to_routine_load(self):
         ws = [wkt("2026-10-22T10:00:00Z", [("Chest Press (Macchina)", "T1", [s(20, 12)] * 3)])]

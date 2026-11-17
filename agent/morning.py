@@ -186,6 +186,24 @@ def next_in_rotation(scheda, name):
     return rot[(rot.index(name) + 1) % len(rot)]
 
 
+def ignored_workout(w, scheda):
+    """Allenamenti fuori dal calcolo: core (titolo che inizia per...) e sedute
+    ricostruite a posteriori (titolo che contiene...)."""
+    title = norm(w.get("title"))
+    return (any(title.startswith(norm(k)) for k in scheda.get("ignore_workout_titles_starting_with", []))
+            or any(norm(k) in title for k in scheda.get("ignore_workout_titles_containing", [])))
+
+
+def total_from(exercise):
+    """Data da cui in Hevy c'è il totale dei due manubri (None se mai).
+    hevy_total: true = tutto lo storico."""
+    if exercise.get("hevy_total"):
+        return dt.date.min
+    if exercise.get("hevy_total_from"):
+        return dt.date.fromisoformat(exercise["hevy_total_from"])
+    return None
+
+
 def classify(workouts, scheda):
     """Assegna una seduta a ogni allenamento (ordine cronologico).
 
@@ -197,8 +215,7 @@ def classify(workouts, scheda):
     rot = scheda["rotation"]
     result = []
     prev = None
-    skip = [norm(t) for t in scheda.get("ignore_workout_titles_starting_with", [])]
-    workouts = [w for w in workouts if not any(norm(w.get("title")).startswith(k) for k in skip)]
+    workouts = [w for w in workouts if not ignored_workout(w, scheda)]
     for w in sorted(workouts, key=lambda w: w["start_time"]):
         titles = set(norm(t) for t in workout_titles(w, scheda))
         scores = {name: len(titles & st[name]) for name in rot}
@@ -285,8 +302,8 @@ def history_for(exercise, classified, scheda):
         if not sets:
             continue
         started = to_rome(w["start_time"])
-        total_from = exercise.get("hevy_total_from")
-        if total_from and started.date() >= dt.date.fromisoformat(total_from):
+        tf = total_from(exercise)
+        if tf and started.date() >= tf:
             # In Hevy è segnato il totale dei due manubri: si riporta al peso per mano.
             sets = [dict(x, weight_kg=_w(x) / 2) for x in sets]
         if exercise.get("per_leg"):
@@ -338,6 +355,8 @@ def fmt_loads(loads, unit):
     if unit == "kg per mano, totale in Hevy":
         tot = "/".join(fmt_num(l * 2) for l in loads) if len(set(loads)) > 1 else fmt_num(loads[0] * 2)
         return txt + " kg per mano (in Hevy %s kg totali)" % tot
+    if unit == "kg totali dischi":
+        return txt + " kg totali di dischi (%s per lato)" % "/".join(fmt_num(l / 2) for l in sorted(set(loads), key=loads.index))
     if unit == "kg di dischi":
         return txt + " kg di dischi (%s per lato)" % "/".join(fmt_num(l / 2) for l in sorted(set(loads), key=loads.index))
     return txt + " kg"
@@ -536,10 +555,15 @@ def template_map(classified):
     return out
 
 
-def routine_for(session, routines):
+def routine_for(session, routines, prefix=None):
+    """Routine Hevy della seduta, dal nome (es. "Upper A"). Con prefix si
+    guardano solo le routine il cui titolo inizia così (es. "Giorno"), per non
+    prendere le routine di una scheda futura con lo stesso nome di seduta."""
     import re
     pat = re.compile(r"\b%s\b" % re.escape(norm(session)))
     for r in routines or []:
+        if prefix and not norm(r.get("title")).startswith(norm(prefix)):
+            continue
         if pat.search(norm(r.get("title"))):
             return r
     return None
@@ -557,7 +581,7 @@ def routine_loads(exercise, rex):
     if exercise.get("per_leg"):
         sets = group_per_leg(sets)
     loads = [_w(x) for x in sets if x.get("type") != "warmup"]
-    if exercise.get("hevy_total_from"):
+    if total_from(exercise):
         loads = [l / 2 for l in loads]
     return loads
 
@@ -571,7 +595,7 @@ def _loads_of(ws, n):
 
 def hevy_value(loads, exercise):
     """Carico come va scritto nella routine Hevy (totale dei manubri dove serve)."""
-    if exercise.get("hevy_total_from"):
+    if total_from(exercise):
         loads = [l * 2 for l in loads]
     txt = fmt_num(loads[0]) if len(set(loads)) == 1 else "/".join(fmt_num(l) for l in loads)
     return txt + " kg"
@@ -653,7 +677,7 @@ def session_block(name, classified, scheda, today, ph, routines=None, extra=None
     version_dt = dt.datetime.fromisoformat(scheda["version_datetime"]) if scheda.get("version_datetime") else None
     lines = []
     new_ex, no_title, diffs = [], [], []
-    routine = routine_for(name, routines) if routines is not None else None
+    routine = routine_for(name, routines, scheda.get("routine_title_prefix")) if routines is not None else None
     if routines is not None and routine is None:
         diffs.append("routine '%s' non trovata in Hevy" % name)
     tmap = template_map(classified)

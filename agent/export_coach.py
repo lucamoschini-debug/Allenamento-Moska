@@ -33,9 +33,10 @@ def per_hand_from(scheda):
     out = {}
     for sess in scheda["sessions"].values():
         for x in sess["exercises"]:
-            if x.get("hevy_total_from"):
+            tf = morning.total_from(x)
+            if tf:
                 for t in x["hevy_titles"]:
-                    out[morning.norm(t)] = dt.date.fromisoformat(x["hevy_total_from"])
+                    out[morning.norm(t)] = tf
     return out
 
 
@@ -132,7 +133,8 @@ def main(argv):
     r = 4
     for w in workouts:
         t = morning.to_rome(w["start_time"])
-        lab = label.get(id(w)) or ("Core" if morning.norm(w["title"]).startswith("core") else "")
+        lab = label.get(id(w)) or ("Core" if morning.norm(w["title"]).startswith("core") else
+                                   "ricostruita" if "ricostruita" in morning.norm(w["title"]) else "")
         deload = "scarico" if morning.in_deload(scheda, t.date()) else ""
         for e in w["exercises"]:
             tf = total_from.get(morning.norm(e["title"]))

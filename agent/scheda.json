@@ -1,7 +1,7 @@
 {
-  "version": "v18",
-  "version_id": "20261025-2348",
-  "version_rule": "v18: la scheda definisce esercizi, serie, range e regole; i carichi li decide Hevy (routine + allenamenti registrati). Nessun carico di partenza in scheda. Aggiornamento 27/10: scarico anticipato al 27/10-02/11, poi settimane normali fino al 29/11.",
+  "version": "v19",
+  "version_id": "20261118-0147",
+  "version_rule": "v19: la scheda definisce esercizi, serie, range e regole; i carichi li decide Hevy (routine + allenamenti registrati). Manubri: in Hevy sempre il totale dei due manubri (tutto lo storico); bilancieri con la barra compresa; Panca Inclinata (Multipower) solo dischi. Le sedute ricostruite di settembre non contano.",
   "timezone": "Europe/Rome",
   "rotation": [
     "Upper A",
@@ -17,6 +17,10 @@
   "ignore_workout_titles_starting_with": [
     "Core"
   ],
+  "ignore_workout_titles_containing": [
+    "ricostruita"
+  ],
+  "routine_title_prefix": "Giorno",
   "cycle": {
     "start": "2026-10-05",
     "end_date": "2026-11-29",
@@ -118,7 +122,8 @@
           "rep_max": 15,
           "start_load": "da definire",
           "step_kg": 1,
-          "unit": "kg per mano",
+          "unit": "kg per mano, totale in Hevy",
+          "hevy_total": true,
           "notes": "scendi solo fino alla linea del petto"
         },
         {
@@ -246,7 +251,6 @@
       "legacy_titles": [
         "Rematore T Bar",
         "Concentration Curl",
-        "Reverse Fly",
         "Pullover (Manubrio)"
       ],
       "exercises": [
@@ -315,7 +319,8 @@
           "rep_max": 12,
           "start_load": "da definire",
           "step_kg": 1,
-          "unit": "kg per mano",
+          "unit": "kg per mano, totale in Hevy",
+          "hevy_total": true,
           "notes": "10 se non c'è il 9"
         },
         {
@@ -340,20 +345,25 @@
           "text": "Rinforzo spalla a inizio seduta (8-10 min, non conta nelle serie): rotazione esterna e interna al cavo, retrazione scapolare, 2 x 15 leggeri. Proposta da confermare al controllo dal fisioterapista; se un esercizio fa male, saltalo."
         }
       ],
-      "legacy_titles": [],
+      "legacy_titles": [
+        "Lento in Avanti Seduto (Macchina)"
+      ],
       "exercises": [
         {
-          "name": "Lento in Avanti Seduto (Macchina)",
+          "name": "Lento in Avanti (Macchina a Dischi)",
           "hevy_titles": [
-            "Lento in Avanti Seduto (Macchina)"
+            "Lento in Avanti (Macchina a Dischi)"
           ],
           "sets": 3,
           "rep_min": 10,
           "rep_max": 12,
           "start_load": "da definire",
-          "step_kg": 2.5,
-          "unit": "kg totali",
-          "notes": "progressione lenta: +1 gradino solo dopo 2 sedute al tetto senza fastidio"
+          "step_kg": 5,
+          "unit": "kg totali dischi",
+          "notes": "progressione lenta: +1 gradino solo dopo 2 sedute al tetto senza fastidio",
+          "hevy_template_ids": [
+            "059E835D"
+          ]
         },
         {
           "name": "Panca Inclinata (Manubrio), 30°",
@@ -365,7 +375,8 @@
           "rep_max": 12,
           "start_load": "da definire",
           "step_kg": 1,
-          "unit": "kg per mano",
+          "unit": "kg per mano, totale in Hevy",
+          "hevy_total": true,
           "notes": ""
         },
         {
@@ -451,8 +462,8 @@
           "start_load": "da definire",
           "step_kg": 1,
           "unit": "kg per mano, totale in Hevy",
-          "notes": "schiena neutra",
-          "hevy_total_from": "2026-10-19"
+          "hevy_total": true,
+          "notes": "schiena neutra"
         },
         {
           "name": "Hip Thrust (macchina)",
@@ -491,9 +502,9 @@
           "start_load": "da definire",
           "step_kg": 1,
           "unit": "kg per mano, totale in Hevy",
+          "hevy_total": true,
           "notes": "",
-          "per_leg": true,
-          "hevy_total_from": "2026-10-19"
+          "per_leg": true
         },
         {
           "name": "Abduzione Anche (Macchina)",
