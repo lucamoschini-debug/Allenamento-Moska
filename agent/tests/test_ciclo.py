@@ -67,7 +67,7 @@ class TestRotation(unittest.TestCase):
     def test_starts_from_routine_1_ignoring_old_routines(self):
         old = [{"title": "Giorno 4 - Upper C", "routine_id": "old", "start_time": "2026-11-28T10:00:00Z", "exercises": []}]
         m = msg(old, D(2026, 11, 30))
-        self.assertIn("Oggi: 1 Upper pesante (ciclo 1, seduta 1 di 5)", m)
+        self.assertIn("Oggi: 1 Upper pesante (seduta 1 di 5)", m)
         self.assertIn("— 27,5 kg (carico della routine, prima seduta", line(m, "Chest Press"))
         self.assertIn("18 kg totali (9 per mano)", line(m, "Curl Bicipiti"))
         self.assertIn("- Chest Press (Macchina) — 3 serie da 6-8 ripetizioni — 27,5 kg", m)
@@ -84,9 +84,9 @@ class TestRotation(unittest.TestCase):
 
     def test_next_after_last_and_new_cycle(self):
         ws = [done("2026-11-30", 1), done("2026-12-01", 2)]
-        self.assertIn("Oggi: 3 Push (ciclo 1, seduta 3 di 5)", msg(ws, D(2026, 12, 3)))
+        self.assertIn("Oggi: 3 Push (seduta 3 di 5)", msg(ws, D(2026, 12, 3)))
         ws = [done("2026-12-0%d" % i, i) for i in range(1, 6)]
-        self.assertIn("Oggi: 1 Upper pesante (ciclo 2, seduta 1 di 5)", msg(ws, D(2026, 12, 7)))
+        self.assertIn("Oggi: 1 Upper pesante (seduta 1 di 5)", msg(ws, D(2026, 12, 7)))
 
     def test_title_fallback_and_ignored_workouts(self):
         w = done("2026-11-30", 1)
@@ -167,33 +167,92 @@ class TestDeload(unittest.TestCase):
         self.assertEqual(ciclo.deload_load(70, 5, SCHEDA), 60)         # nessun gradino tra 56 e 59,5: il più vicino a 57,75
         self.assertEqual(ciclo.deload_load(40, 2.5, SCHEDA), 32.5)
 
-    def test_fixed_deload_week(self):
-        ws = [done("2026-12-18", 5)]
+    def heavy_block(self, n, start=D(2026, 11, 30), extra=()):
+        """n sedute pesanti con lo schema 3-1-2-1 (lun-mar, gio-sab)."""
+        ws, day, k = [], start, 0
+        while k < n:
+            if day.weekday() in (0, 1, 3, 4, 5):
+                ws.append(done(day.isoformat(), k % 5 + 1, extra))
+                k += 1
+            day += dt.timedelta(days=1)
+        return ws
+
+    def test_status_line_and_predicted_date(self):
+        m = msg([], D(2026, 11, 30))
+        self.assertTrue(m.endswith("Scarico: tra 20 sedute (previsto 28/12)"))
+
+    def test_warnings_at_5_and_2_sessions(self):
+        ws = self.heavy_block(15)                       # ultima seduta sab 19/12
         m = msg(ws, D(2026, 12, 21))
-        self.assertIn("Oggi: SCARICO — 1 Upper pesante", m)
+        self.assertIn("Note: Scarico tra 5 sedute, previsto dal 28/12 (schema 3-1-2-1).", m)
+        self.assertNotIn("/anticipascarico", m)        # comandi non ancora attivi
+        m = msg(self.heavy_block(18), D(2026, 12, 25))  # ultima seduta gio 24/12
+        self.assertIn("Scarico tra 2 sedute, previsto dal 28/12.", m)
+
+    def test_deload_after_20_heavy_sessions(self):
+        ws = self.heavy_block(20)
+        m = msg(ws, D(2026, 12, 28))
+        self.assertIn("Oggi: SCARICO 1/5 — 1 Upper pesante (seduta 1 di 5)", m)
         self.assertIn("— 22,5 kg (SCARICO: -18% da 27,5 kg, RPE 6, niente cedimento", line(m, "Chest Press"))
         self.assertIn("Routine Hevy: non toccarle durante lo scarico.", m)
         self.assertNotIn("Routine da aggiornare", m)
+        self.assertTrue(m.endswith("Scarico in corso: 1/5"))
 
     def test_deload_sessions_do_not_count_and_base_resumes(self):
-        ws = [done("2026-12-18", 3, [(CHEST, [st(27.5, 7)] * 3)]),
-              done("2026-12-21", 1, [(CHEST, [st(22.5, 8)] * 3)])]       # scarico, al tetto: non conta
-        m = msg(ws + [done("2026-12-22", 2)], D(2026, 12, 28))
-        self.assertIn("Oggi: 3 Push (ciclo 1, seduta 3 di 5)", m)         # conteggio dei cicli ripartito
+        ws = self.heavy_block(20, extra=[(CHEST, [st(27.5, 7)] * 3)])
+        day = D(2026, 12, 28)
+        for k in range(5):                              # 5 sedute di scarico, al tetto: non contano
+            ws.append(done((day + dt.timedelta(days=k)).isoformat(), k + 1, [(CHEST, [st(22.5, 8)] * 3)]))
+        m = msg(ws, D(2027, 1, 3))
+        self.assertIn("Scarico finito. Dalla prossima seduta si torna ai carichi di lavoro. Prossimo scarico previsto dal", m)
         self.assertIn("— 27,5 kg (stesso carico", line(m, "Chest Press"))
-        self.assertIn("ultima volta 18/12", line(m, "Chest Press"))
+        self.assertIn("ultima volta 26/12", line(m, "Chest Press"))
+        self.assertIn("Scarico: tra 20 sedute", m)
 
-    def test_fifth_cycle_after_reset_is_deload(self):
-        ws, day = [], D(2026, 12, 28)
-        for _ in range(4):
-            for n in range(1, 6):
-                ws.append(done(day.isoformat(), n))
-                day += dt.timedelta(days=2)
-        self.assertIn("Oggi: SCARICO — 1 Upper pesante (ciclo 5, seduta 1 di 5, SCARICO)", msg(ws, day))
-        for n in range(1, 6):
-            ws.append(done(day.isoformat(), n))
-            day += dt.timedelta(days=2)
-        self.assertIn("Oggi: 1 Upper pesante (ciclo 6, seduta 1 di 5)", msg(ws, day))
+    def test_only_sets_at_work_load_count(self):
+        ws = [done("2026-11-30", 1, [(CHEST, [st(27.5, 8)] * 3 + [st(32.5, 3)])]), done("2026-12-01", 2)]
+        self.assertIn("GRADINO", line(msg(ws, D(2026, 12, 3)), "Chest Press"))
+
+    def test_predict_days_pattern(self):
+        days = [D(2026, 11, 26), D(2026, 11, 27), D(2026, 11, 28)]   # blocco da 3 finito sabato
+        self.assertEqual(ciclo.predict_days(days, D(2026, 11, 30), True, 6),
+                         [D(2026, 11, 30), D(2026, 12, 1), D(2026, 12, 3), D(2026, 12, 4), D(2026, 12, 5), D(2026, 12, 7)])
+        days = [D(2026, 12, 3)]                                        # blocco da 3 iniziato ieri
+        self.assertEqual(ciclo.predict_days(days, D(2026, 12, 4), True, 3),
+                         [D(2026, 12, 4), D(2026, 12, 5), D(2026, 12, 7)])
+
+
+class TestCommands(unittest.TestCase):
+    def plan_after(self, n_heavy, cmds=()):
+        p = ciclo.DeloadPlan(SCHEDA)
+        for _ in range(n_heavy):
+            p.add_session({})
+        return p, [p.command(c) for c in cmds]
+
+    def test_anticipate(self):
+        p, r = self.plan_after(7, ["anticipa"])
+        self.assertEqual(r, ["ok"])
+        self.assertTrue(p.next_is_deload())
+        for k in range(5):
+            s = {}
+            p.add_session(s)
+            self.assertEqual(s["deload_idx"], k + 1)
+        self.assertEqual(p.remaining(), 20)
+
+    def test_delay_max_two_in_a_row(self):
+        p, r = self.plan_after(18, ["ritarda", "ritarda", "ritarda"])
+        self.assertEqual(r, ["ok", "ok", "limite"])
+        self.assertEqual(p.remaining(), 12)             # 30 sedute pesanti al massimo
+
+    def test_commands_ignored_during_deload(self):
+        p, _ = self.plan_after(20)
+        p.add_session({})
+        self.assertEqual([p.command("anticipa"), p.command("ritarda")], ["in_corso", "in_corso"])
+
+    def test_events_apply_from_next_day(self):
+        ws = [done("2026-11-30", 1), done("2026-12-01", 2)]
+        m = ciclo.build_message(ws, ROUTINES, SCHEDA, D(2026, 12, 3), events=[(D(2026, 12, 2), "anticipa")])
+        self.assertIn("Oggi: SCARICO 1/5 — 3 Push", m)
 
 
 class TestMain(unittest.TestCase):

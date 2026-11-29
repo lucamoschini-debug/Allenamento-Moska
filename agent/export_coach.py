@@ -88,7 +88,7 @@ def main(argv):
     new_deload = {}
     try:
         by_num = ciclo.folder_routines(routines, new)
-        for s in ciclo.sessions(workouts, by_num, new):
+        for s in ciclo.sessions(workouts, by_num, new)[0]:
             label[id(s["w"])] = ciclo.routine_label(by_num[s["num"]])
             new_deload[id(s["w"])] = s["deload"]
     except ciclo.SchedaError:

@@ -9,7 +9,8 @@
   non di scarico: tutte le serie di lavoro al massimo del range -> +1 gradino;
   sotto il minimo (più di metà delle serie) per 2 sedute di fila -> -1 gradino;
   altrimenti stesso carico, +1 ripetizione.
-- Scarico: un ciclo ogni 4 pesanti, oppure nei periodi fissati in scheda.json.
+- Scarico a sedute: dopo 20 sedute pesanti, 5 sedute di scarico; poi il
+  conteggio riparte. Le date previste seguono lo schema 3-1-2-1.
 
 Nessun calcolo con modelli linguistici: solo regole. Hevy si legge in GET
 tramite morning.py.
@@ -52,29 +53,14 @@ def routine_label(r):
     return re.sub(r"^\s*\d{1,2}/\d{1,2}\s*-\s*", "", r.get("title") or "").strip()
 
 
-def _in_periods(scheda, day):
-    for p in scheda["deload"].get("periods", []):
-        if dt.date.fromisoformat(p["start"]) <= day <= dt.date.fromisoformat(p["end"]):
-            return True
-    return False
-
-
-def _reset_date(scheda):
-    r = scheda["deload"].get("cycle_count_reset")
-    return dt.date.fromisoformat(r) if r else None
-
-
-def _is_deload_cycle(scheda, cycle):
-    return cycle % (scheda["deload"]["heavy_cycles"] + 1) == 0
-
-
-def sessions(workouts, by_num, scheda):
-    """Sedute della scheda nuova, in ordine: dict(w, num, day, cycle, deload).
+def sessions(workouts, by_num, scheda, events=()):
+    """Sedute della scheda nuova, in ordine: dict(w, num, day, deload, deload_idx, deload_last).
     Una seduta è della scheda se l'allenamento viene da una sua routine
-    (routine_id) o se il titolo inizia come le sue routine ("30/11 - 3 ...")."""
+    (routine_id) o se il titolo inizia come le sue routine ("30/11 - 3 ...").
+    Lo scarico si conta a sedute (vedi DeloadPlan); events sono i comandi
+    (giorno, "anticipa"|"ritarda"), validi dal giorno dopo."""
     ids = {r["id"]: n for n, r in by_num.items()}
     size = scheda["rotation_size"]
-    reset = _reset_date(scheda)
     out = []
     for w in sorted(workouts, key=lambda w: w["start_time"]):
         if m.ignored_workout(w, scheda):
@@ -86,36 +72,112 @@ def sessions(workouts, by_num, scheda):
         if n is None:
             continue
         out.append({"w": w, "num": n, "day": m.to_rome(w["start_time"]).date()})
-    cycle, prev, reset_done = 0, None, False
+    plan = DeloadPlan(scheda)
+    pending = sorted(events)
     for s in out:
-        if reset and not reset_done and s["day"] >= reset:
-            cycle, prev, reset_done = 0, None, True
-        if prev is None or s["num"] <= prev:
-            cycle += 1
-        prev = s["num"]
-        s["cycle"] = cycle
-        s["deload"] = _in_periods(scheda, s["day"]) or _is_deload_cycle(scheda, cycle)
-    return out
+        while pending and pending[0][0] < s["day"]:
+            plan.command(pending.pop(0)[1])
+        plan.add_session(s)
+    return out, plan, pending
 
 
-def next_session(sess, scheda, today):
-    """(numero, ciclo, scarico) della prossima seduta."""
-    size = scheda["rotation_size"]
-    reset = _reset_date(scheda)
-    if not sess:
-        num, cycle = 1, 1
-    else:
-        last = sess[-1]
-        num = last["num"] % size + 1
-        if reset and today >= reset and last["day"] < reset:
-            cycle = 1
+class DeloadPlan:
+    """Scarico a sedute: dopo `heavy_sessions` sedute pesanti, `length` sedute
+    di scarico, poi il conteggio riparte. /anticipascarico: lo scarico parte
+    dalla prossima seduta. /ritardascarico: +`delay_sessions` sedute pesanti,
+    al massimo `max_delays` volte di fila. Durante lo scarico i comandi si ignorano."""
+
+    def __init__(self, scheda):
+        d = scheda["deload"]
+        self.heavy, self.length = d["heavy_sessions"], d["length"]
+        self.delay_step, self.max_delays = d["delay_sessions"], d["max_delays"]
+        self.count, self.target, self.delays = 0, self.heavy, 0
+        self.forced, self.idx = False, 0          # idx > 0: scarico in corso, sedute fatte
+
+    def in_deload(self):
+        return self.idx > 0
+
+    def next_is_deload(self):
+        return self.in_deload() or self.forced or self.count >= self.target
+
+    def remaining(self):
+        """Sedute pesanti ancora da fare prima dello scarico (0 = la prossima è di scarico)."""
+        return 0 if self.next_is_deload() else self.target - self.count
+
+    def next_index(self):
+        return self.idx + 1 if self.in_deload() else 1
+
+    def add_session(self, s):
+        if self.next_is_deload():
+            self.idx += 1
+            s["deload"], s["deload_idx"], s["deload_last"] = True, self.idx, self.idx == self.length
+            if self.idx == self.length:
+                self.count, self.target, self.delays, self.forced, self.idx = 0, self.heavy, 0, False, 0
         else:
-            cycle = last["cycle"] + (1 if num <= last["num"] else 0)
-    return num, cycle, _in_periods(scheda, today) or _is_deload_cycle(scheda, cycle)
+            self.count += 1
+            s["deload"], s["deload_idx"], s["deload_last"] = False, 0, False
+
+    def command(self, cmd):
+        """Applica un comando; restituisce "ok", "in_corso" o "limite"."""
+        if self.in_deload():
+            return "in_corso"
+        if cmd == "anticipa":
+            self.forced = True
+            return "ok"
+        if cmd == "ritarda":
+            if self.delays >= self.max_delays:
+                return "limite"
+            self.forced = False
+            self.target += self.delay_step
+            self.delays += 1
+            return "ok"
+        raise ValueError(cmd)
+
+
+def next_session_num(sess, scheda):
+    return sess[-1]["num"] % scheda["rotation_size"] + 1 if sess else 1
 
 
 def training_days(workouts, scheda):
     return sorted({m.to_rome(w["start_time"]).date() for w in workouts if not m.ignored_workout(w, scheda)})
+
+
+def _runs(days, until):
+    """Lunghezze dei blocchi di giorni consecutivi di allenamento fino a `until` compreso."""
+    runs, prev = [], None
+    for d in sorted(x for x in days if x <= until):
+        if prev is not None and d == prev + dt.timedelta(days=1):
+            runs[-1] += 1
+        else:
+            runs.append(1)
+        prev = d
+    if runs and prev != until:
+        runs.append(0)            # blocco in corso: nessun allenamento in `until`
+    return runs
+
+
+def predict_days(days, today, trains_today, n, pattern=(3, 2)):
+    """Date delle prossime n sedute con lo schema abituale (3 allenamenti, 1 riposo,
+    2 allenamenti, 1 riposo). Parte dai blocchi davvero registrati."""
+    done_today = today in set(days)
+    ref = today if done_today else today - dt.timedelta(days=1)
+    runs = _runs(days, ref) or [0]
+    cur = runs[-1]
+    before = runs[-2] if len(runs) > 1 else 0
+    big, small = max(pattern), min(pattern)
+    target = small if before >= big else big   # dopo un blocco da 3 ne viene uno da 2, e viceversa
+    out, run, d = [], cur, today + dt.timedelta(days=1) if done_today else today
+    while len(out) < n:
+        train = trains_today if (d == today and not done_today) else run < target
+        if train:
+            out.append(d)
+            run += 1
+        else:
+            if run:
+                target = small if target == big else big
+            run = 0
+        d += dt.timedelta(days=1)
+    return out
 
 
 def consecutive_days_before(days, today):
@@ -230,12 +292,15 @@ def advise(rex, sess, scheda, names, deload):
         out["line"] = head + "%s (carico della routine, prima seduta)" % fmt_load(base, unit)
         return out
 
-    ws = hist[0][1]
-    top = all(x["reps"] >= hi and m._w(x) >= base for x in ws)
+    def at_load(w2):
+        return [x for x in w2 if m._w(x) == work_load(w2)]   # le serie a un altro carico si ignorano
+
+    top = all(x["reps"] >= hi for x in at_load(hist[0][1]))
 
     def below(item):
         _d, w2 = item
-        return work_load(w2) == base and sum(1 for x in w2 if x["reps"] < lo) * 2 > len(w2)
+        s2 = at_load(w2)
+        return work_load(w2) == base and sum(1 for x in s2 if x["reps"] < lo) * 2 > len(s2)
 
     k = scheda["progression"]["down_after_sessions_below_min"]
     if top:
@@ -267,17 +332,22 @@ def italian_names(workouts):
     return names
 
 
-def build_message(workouts, routines, scheda, today):
+def build_message(workouts, routines, scheda, today, events=()):
     by_num = folder_routines(routines, scheda)
-    sess = sessions(workouts, by_num, scheda)
-    num, cycle, deload = next_session(sess, scheda, today)
+    sess, plan, pending = sessions(workouts, by_num, scheda, events)
+    for _d, cmd in pending:               # comandi dopo l'ultima seduta: valgono da oggi
+        if _d < today:
+            plan.command(cmd)
+    num = next_session_num(sess, scheda)
+    deload = plan.next_is_deload()
     names = italian_names(workouts)
     date_txt = "%s %s" % (m.WEEKDAYS[today.weekday()], today.strftime("%d/%m/%Y"))
     out = ["Buongiorno Luca — " + date_txt]
     notes = []
-    size = scheda["rotation_size"]
-    nxt = "%s (ciclo %d, seduta %d di %d%s)" % (routine_label(by_num[num]), cycle, num, size,
-                                                 ", SCARICO" if deload else "")
+    size, length = scheda["rotation_size"], scheda["deload"]["length"]
+    nxt = "%s (seduta %d di %d)" % (routine_label(by_num[num]), num, size)
+    if deload:
+        nxt = "SCARICO %d/%d — %s" % (plan.next_index(), length, nxt)
 
     yesterday = today - dt.timedelta(days=1)
     if any(s["day"] == yesterday and s["num"] == scheda["walk_after_routine"] for s in sess):
@@ -287,13 +357,17 @@ def build_message(workouts, routines, scheda, today):
     today_done = [w for w in workouts if not m.ignored_workout(w, scheda)
                   and m.to_rome(w["start_time"]).date() == today]
     streak = consecutive_days_before(days, today)
-    footer = None
+    rest = not today_done and streak >= scheda["rest_after_consecutive_days"]
+    remaining = plan.remaining()
+    future = predict_days(days, today, not rest, remaining + 1)
+    when = future[remaining].strftime("%d/%m")
+    footer = []
     if today_done:
         out.append("Oggi: allenamento già registrato (%s). Prossima seduta: %s." % (today_done[-1]["title"].strip(), nxt))
-    elif streak >= scheda["rest_after_consecutive_days"]:
+    elif rest:
         out.append("Oggi: riposo (%d giorni di allenamento di fila). Prossima seduta: %s." % (streak, nxt))
     else:
-        out.append(("Oggi: SCARICO — " if deload else "Oggi: ") + nxt)
+        out.append("Oggi: " + nxt)
         updates, no_step = [], []
         for rex in by_num[num].get("exercises", []):
             a = advise(rex, sess, scheda, names, deload)
@@ -306,15 +380,32 @@ def build_message(workouts, routines, scheda, today):
                 no_step.append(a["name"])
         if deload:
             notes.insert(0, scheda["deload"]["note"])
-            footer = "Routine Hevy: non toccarle durante lo scarico."
+            footer.append("Routine Hevy: non toccarle durante lo scarico.")
         else:
-            footer = "Routine da aggiornare in Hevy: " + ("; ".join(updates) if updates else "nessuna")
+            footer.append("Routine da aggiornare in Hevy: " + ("; ".join(updates) if updates else "nessuna"))
         if no_step:
             notes.append("Gradino non definito in scheda (uso %s kg): %s." % (
                 m.fmt_num(scheda["default_step_kg"]), ", ".join(no_step)))
+
+    # avvisi sullo scarico
+    if sess and sess[-1]["deload_last"]:
+        nxt_deload = predict_days(days, today, not rest, plan.remaining() + 1)[-1]
+        notes.insert(0, "Scarico finito. Dalla prossima seduta si torna ai carichi di lavoro. "
+                        "Prossimo scarico previsto dal %s." % nxt_deload.strftime("%d/%m"))
+    elif not deload and remaining == 5:
+        txt = "Scarico tra 5 sedute, previsto dal %s (schema 3-1-2-1)." % when
+        if scheda["deload"].get("telegram_commands"):
+            txt += " Puoi usare /anticipascarico o /ritardascarico."
+        notes.insert(0, txt)
+    elif not deload and remaining == 2:
+        notes.insert(0, "Scarico tra 2 sedute, previsto dal %s." % when)
+    if deload:
+        footer.append("Scarico in corso: %d/%d" % (plan.next_index(), length))
+    else:
+        footer.append("Scarico: tra %d sedute (previsto %s)" % (remaining, when))
+
     notes += scheda.get("general_notes", [])
     if notes:
         out.append("Note: " + " ".join(notes))
-    if footer:
-        out.append(footer)
+    out += footer
     return "\n".join(out)
