@@ -1,0 +1,300 @@
+{
+  "descrizione": "Archivio della scheda fino al 28/11/2026 (routine 'Giorno 1-5', scheda v19). Solo dati, nessun calcolo: serve all'export e alle analisi.",
+  "periodo": {
+    "dal": "2026-10-05",
+    "al": "2026-11-28"
+  },
+  "scarichi": [
+    {
+      "dal": "2026-10-27",
+      "al": "2026-11-02",
+      "nota": "scarico anticipato: una serie in meno e -10%"
+    }
+  ],
+  "routine": {
+    "0e4a569b-cbe1-430a-a6d0-954186bb2f8b": "Giorno 5 - Lower B (femorali, glutei, polpacci)",
+    "3e50963a-9054-42cc-8ade-fd2de8a08f87": "Giorno 4 - Upper C - Petto Schiena e Spalle leggere",
+    "4f8a7447-47ef-49b1-938b-d4057a067208": "Giorno 3 - Upper B - Schiena e bicipiti",
+    "ad44903c-a45c-44d3-927f-c04494ed6b23": "Giorno 2 - Lower A - Quadricipiti",
+    "3b3f1822-5f06-4ed1-998a-e3494ee51626": "Giorno 1 - Upper A - Petto, Tricipiti, Deltoide Laterale"
+  },
+  "range_per_esercizio": {
+    "F4B4C6EE": {
+      "esercizio": "Abduzione Anche (Macchina)",
+      "sedute": {
+        "Lower B": {
+          "serie": 3,
+          "ripetizioni": "15"
+        }
+      }
+    },
+    "8BEBFED6": {
+      "esercizio": "Adduzione Anche (Macchina)",
+      "sedute": {
+        "Lower B": {
+          "serie": 3,
+          "ripetizioni": "15"
+        }
+      }
+    },
+    "D5D0354D": {
+      "esercizio": "Alzate Laterali (Macchina)",
+      "sedute": {
+        "Upper A": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        },
+        "Upper C": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "4F5866F8": {
+      "esercizio": "Back Extension (Iperestensione)",
+      "sedute": {
+        "Lower A": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "36E8F14E": {
+      "esercizio": "Bicipiti Martello (Cavo)",
+      "sedute": {
+        "Upper B": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "062AB91A": {
+      "esercizio": "Calf Raise Seduto",
+      "sedute": {
+        "Lower A": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        },
+        "Lower B": {
+          "serie": 4,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "7EB3F7C3": {
+      "esercizio": "Chest Press (Macchina)",
+      "sedute": {
+        "Upper A": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "78683336": {
+      "esercizio": "Croci (Macchina)",
+      "sedute": {
+        "Upper C": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "12017185": {
+      "esercizio": "Croci (Manubrio)",
+      "sedute": {
+        "Upper A": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "D8281C62": {
+      "esercizio": "Croci Inverse Deltoide Posteriore (Macchina)",
+      "sedute": {
+        "Upper C": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "37FCC2BB": {
+      "esercizio": "Curl Bicipiti (Manubrio)",
+      "sedute": {
+        "Upper B": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "BE640BA0": {
+      "esercizio": "Face Pull",
+      "sedute": {
+        "Upper C": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "68CE0B9B": {
+      "esercizio": "Hip Thrust (macchina)",
+      "sedute": {
+        "Lower B": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "B8127AD1": {
+      "esercizio": "Leg Curl Sdraiato (Macchina)",
+      "sedute": {
+        "Lower B": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "11A123F3": {
+      "esercizio": "Leg Curl Seduto (Macchina)",
+      "sedute": {
+        "Lower A": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "75A4F6C4": {
+      "esercizio": "Leg Extension (Macchina)",
+      "sedute": {
+        "Lower A": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "0EB695C9": {
+      "esercizio": "Leg Press Orizzontale (Macchina)",
+      "sedute": {
+        "Lower A": {
+          "serie": 4,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "059E835D": {
+      "esercizio": "Lento in Avanti (Macchina a Dischi)",
+      "sedute": {
+        "Upper C": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "07B38369": {
+      "esercizio": "Panca Inclinata (Manubrio), 30°",
+      "sedute": {
+        "Upper C": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "3A6FA3D1": {
+      "esercizio": "Panca Inclinata (Multipower)",
+      "sedute": {
+        "Upper A": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "93A552C6": {
+      "esercizio": "Pushdown Tricipiti",
+      "sedute": {
+        "Upper A": {
+          "serie": 6,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "94B7239B": {
+      "esercizio": "Pushdown Tricipiti con Corda",
+      "sedute": {
+        "Upper A": {
+          "serie": 3,
+          "ripetizioni": "12-15"
+        }
+      }
+    },
+    "1DF4A847": {
+      "esercizio": "Rematore Seduto (Macchina)",
+      "sedute": {
+        "Upper B": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "7AB9A362": {
+      "esercizio": "Rematore Verticale (Bilanciere)",
+      "sedute": {
+        "Upper C": {
+          "serie": 4,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "D0C4A899": {
+      "esercizio": "Rematore al Cavo a Braccio Singolo",
+      "sedute": {
+        "Upper B": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "C3BCABB3": {
+      "esercizio": "Rematore al Cavo da Seduto - Presa Larga",
+      "sedute": {
+        "Upper B": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "72CFFAD5": {
+      "esercizio": "Stacco da Terra Rumeno (Manubrio)",
+      "sedute": {
+        "Lower B": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    },
+    "BF6ECE89": {
+      "esercizio": "Step Up Manubrio",
+      "sedute": {
+        "Lower B": {
+          "serie": 3,
+          "ripetizioni": "10-12 per gamba"
+        }
+      }
+    },
+    "72880C57": {
+      "esercizio": "Trazione verticale (macchina)",
+      "sedute": {
+        "Upper B": {
+          "serie": 3,
+          "ripetizioni": "10-12"
+        }
+      }
+    }
+  },
+  "manubri_totale": [
+    "07B38369",
+    "12017185",
+    "37FCC2BB",
+    "72CFFAD5",
+    "BF6ECE89"
+  ],
+  "note_unita": "Nello storico Hevy i manubri sono il totale dei due (anche a ottobre, corretto da Luca), i bilancieri hanno la barra compresa, la Panca Inclinata Multipower solo i dischi."
+}

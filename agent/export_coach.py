@@ -26,34 +26,19 @@ sys.path.insert(0, HERE)
 import morning  # noqa: E402
 import ciclo  # noqa: E402
 
-OLD_SCHEDA = os.path.join(HERE, "archivio", "scheda_v19.json")
+STORICO = os.path.join(HERE, "archivio", "storico.json")
 
 TYPE = {"warmup": "riscaldamento", "normal": "lavoro", "failure": "cedimento", "dropset": "dropset"}
 
 
-def per_hand_from(scheda):
-    """{titolo normalizzato: data da cui in Hevy si segna il totale dei due manubri}"""
-    out = {}
-    for sess in scheda["sessions"].values():
-        for x in sess["exercises"]:
-            tf = morning.total_from(x)
-            if tf:
-                for t in x["hevy_titles"]:
-                    out[morning.norm(t)] = tf
-    return out
+def old_deload(storico, day):
+    return any(dt.date.fromisoformat(p["dal"]) <= day <= dt.date.fromisoformat(p["al"]) for p in storico["scarichi"])
 
 
-def scheda_ranges(scheda, tmap):
-    """{codice esercizio Hevy: "10-12"} dai range di ripetizioni della scheda."""
-    out = {}
-    for sess in scheda["sessions"].values():
-        for x in sess["exercises"]:
-            rng = "%d" % x["rep_min"] if x["rep_min"] == x["rep_max"] else "%d-%d" % (x["rep_min"], x["rep_max"])
-            if x.get("per_leg"):
-                rng += " per gamba"
-            for tid in morning.exercise_tids(x, tmap):
-                out.setdefault(tid, rng)
-    return out
+def old_ranges(storico):
+    """{codice esercizio Hevy: "10-12"} dai range della scheda fino al 28/11."""
+    return {tid: "/".join(sorted({s["ripetizioni"] for s in x["sedute"].values()}))
+            for tid, x in storico["range_per_esercizio"].items()}
 
 
 def num_list(values):
@@ -76,16 +61,17 @@ def main(argv):
         sys.exit("ERRORE: serve openpyxl (pip install openpyxl)")
 
     try:
-        scheda = morning.load_scheda(OLD_SCHEDA)      # sedute fino al 28/11
         new = morning.load_scheda()                    # scheda dal 30/11: routine della cartella Hevy
+        storico = morning.load_scheda(STORICO)         # scheda fino al 28/11: solo dati
         workouts = sorted(morning.fetch_workouts(), key=lambda w: w["start_time"])
         routines = morning.fetch_routines()
     except morning.FetchError as e:
         sys.exit("ERRORE: %s" % e)
 
-    classified = morning.classify(workouts, scheda)
-    label = {id(w): l for w, l in classified}
-    new_deload = {}
+    # Seduta: nome della routine da cui è partito l'allenamento (scheda nuova o "Giorno 1-5").
+    rtitle = dict(storico["routine"])
+    rtitle.update({r["id"]: r["title"].strip() for r in routines})
+    label, new_deload = {}, {}
     try:
         by_num = ciclo.folder_routines(routines, new)
         for s in ciclo.sessions(workouts, by_num, new)[0]:
@@ -93,14 +79,12 @@ def main(argv):
             new_deload[id(s["w"])] = s["deload"]
     except ciclo.SchedaError:
         pass
-    dumbbells = {tid for tid, x in new["exercises"].items() if x.get("unit") == "manubri"}
-    tmap = morning.template_map([(w, None) for w in workouts])
+    dumbbells = set(storico["manubri_totale"]) | {tid for tid, x in new["exercises"].items() if x.get("unit") == "manubri"}
     it_title = {}
     for w in workouts:
         for e in w["exercises"]:
-            it_title.setdefault(e["exercise_template_id"], e["title"])
-    total_from = per_hand_from(scheda)
-    ranges = scheda_ranges(scheda, tmap)
+            it_title[e["exercise_template_id"]] = e["title"]   # nome più recente
+    ranges = old_ranges(storico)
     today = morning.today_rome()
 
     F = "Arial"
@@ -134,11 +118,11 @@ def main(argv):
     ws.title = "Allenamenti"
     first = morning.to_rome(workouts[0]["start_time"]).strftime("%d/%m/%Y") if workouts else "-"
     last = morning.to_rome(workouts[-1]["start_time"]).strftime("%d/%m/%Y") if workouts else "-"
-    ws["A1"] = "Allenamenti Hevy — %d allenamenti, %s - %s (fino al 28/11 scheda %s, dal 30/11 cartella Hevy %s)" % (
-        len(workouts), first, last, scheda["version"], new["folder_id"])
+    ws["A1"] = "Allenamenti Hevy — %d allenamenti, %s - %s (fino al 28/11 routine Giorno 1-5, dal 30/11 cartella Hevy %s)" % (
+        len(workouts), first, last, new["folder_id"])
     ws["A1"].font = Font(name=F, bold=True, size=13)
-    ws["A2"] = ("Una riga per serie, riscaldamenti inclusi (in grigio). Orari Europe/Rome. 'Seduta' = riconoscimento dello script "
-                "dagli esercizi. 'Scarico' = settimana di scarico della scheda (sedute escluse dalla progressione).")
+    ws["A2"] = ("Una riga per serie, riscaldamenti inclusi (in grigio). Orari Europe/Rome. 'Seduta' = routine da cui è partito "
+                "l'allenamento. 'Scarico' = sedute di scarico (escluse dalla progressione). Manubri: in Hevy il totale dei due.")
     ws["A2"].font = Font(name=F, italic=True)
     header(ws, 4, ["Data", "Ora", "Seduta", "Scarico", "Titolo allenamento", "Esercizio", "Serie", "Tipo di serie",
                    "kg (come in Hevy)", "kg per mano", "Ripetizioni"],
@@ -146,16 +130,17 @@ def main(argv):
     r = 4
     for w in workouts:
         t = morning.to_rome(w["start_time"])
-        lab = label.get(id(w)) or ("Core" if morning.norm(w["title"]).startswith("core") else
-                                   "ricostruita" if "ricostruita" in morning.norm(w["title"]) else "")
-        dl = new_deload[id(w)] if id(w) in new_deload else morning.in_deload(scheda, t.date())
+        nt = morning.norm(w["title"])
+        lab = ("ricostruita" if "ricostruita" in nt else label.get(id(w)) or rtitle.get(w.get("routine_id"))
+               or ("Core" if nt.startswith("core") else ""))
+        dl = new_deload[id(w)] if id(w) in new_deload else old_deload(storico, t.date())
         deload = "scarico" if dl else ""
         for e in w["exercises"]:
-            tf = total_from.get(morning.norm(e["title"])) or (dt.date.min if e.get("exercise_template_id") in dumbbells else None)
+            two = e.get("exercise_template_id") in dumbbells
             for j, st in enumerate(e["sets"], 1):
                 r += 1
                 kg = st.get("weight_kg")
-                hand = round(kg / 2, 2) if (tf and kg is not None and t.date() >= tf) else None
+                hand = round(kg / 2, 2) if (two and kg is not None) else None
                 warm = st.get("type") == "warmup"
                 put(ws, r, [t.date(), t.strftime("%H:%M"), lab, deload, w["title"].strip(), e["title"], j,
                             TYPE.get(st.get("type"), st.get("type")), kg, hand, st.get("reps")],
@@ -168,8 +153,8 @@ def main(argv):
     ws2 = wb.create_sheet("Routine")
     ws2["A1"] = "Routine Hevy al %s" % today.strftime("%d/%m/%Y")
     ws2["A1"].font = Font(name=F, bold=True, size=13)
-    ws2["A2"] = ("Una riga per esercizio. Carichi come impostati in Hevy (Stacco rumeno e Step Up: totale dei due manubri, "
-                 "più il carico per mano; Multipower: solo dischi). Range dalla routine se impostato, altrimenti dalla scheda.")
+    ws2["A2"] = ("Una riga per esercizio. Carichi come impostati in Hevy (manubri: totale dei due, più il carico per mano; "
+                 "Multipower: solo dischi). Range dalla routine se impostato, altrimenti dalla scheda fino al 28/11.")
     ws2["A2"].font = Font(name=F, italic=True)
     header(ws2, 4, ["Routine", "N°", "Esercizio (Hevy italiano)", "Esercizio (routine, inglese)", "Serie riscaldamento",
                     "Serie di lavoro", "Range ripetizioni", "Carichi di lavoro (kg)", "Carichi per mano (kg)",
@@ -189,7 +174,7 @@ def main(argv):
             else:
                 rng = ranges.get(tid, "")
             hand = ""
-            if morning.norm(name) in total_from or tid in dumbbells:
+            if tid in dumbbells:
                 hand = num_list([(x.get("weight_kg") or 0) / 2 for x in work])
             put(ws2, r + 1, [rt["title"].strip(), i, name, e.get("title"), len(warm), len(work), rng,
                              num_list([x.get("weight_kg") or 0 for x in work]), hand,
