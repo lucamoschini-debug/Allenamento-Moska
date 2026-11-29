@@ -27,7 +27,8 @@
     "length": 5,
     "delay_sessions": 5,
     "max_delays": 2,
-    "telegram_commands": false,
+    "commands_help": "Comandi scritti da Luca nella chat con Claude: [\"AAAA-MM-GG\", \"anticipa\"|\"ritarda\"], validi dal giorno dopo.",
+    "commands": [],
     "min_factor": 0.8,
     "max_factor": 0.85,
     "note": "SCARICO: stesse serie della routine, carichi -15/20% (arrotondati al gradino), RPE 6 (3-4 ripetizioni in riserva), nessuna serie a cedimento, stessi riposi. Non toccare le routine in Hevy. Le sedute di scarico non contano per la progressione."

@@ -332,10 +332,17 @@ def italian_names(workouts):
     return names
 
 
-def build_message(workouts, routines, scheda, today, events=()):
+def scheda_events(scheda):
+    """Comandi di scarico scritti in scheda.json: [(giorno, "anticipa"|"ritarda")]."""
+    return [(dt.date.fromisoformat(d), c) for d, c in scheda["deload"].get("commands", [])]
+
+
+def build_message(workouts, routines, scheda, today, events=None):
+    if events is None:
+        events = scheda_events(scheda)
     by_num = folder_routines(routines, scheda)
     sess, plan, pending = sessions(workouts, by_num, scheda, events)
-    for _d, cmd in pending:               # comandi dopo l'ultima seduta: valgono da oggi
+    for _d, cmd in pending:               # comandi dopo l'ultima seduta: valgono dal giorno dopo
         if _d < today:
             plan.command(cmd)
     num = next_session_num(sess, scheda)
@@ -393,10 +400,8 @@ def build_message(workouts, routines, scheda, today, events=()):
         notes.insert(0, "Scarico finito. Dalla prossima seduta si torna ai carichi di lavoro. "
                         "Prossimo scarico previsto dal %s." % nxt_deload.strftime("%d/%m"))
     elif not deload and remaining == 5:
-        txt = "Scarico tra 5 sedute, previsto dal %s (schema 3-1-2-1)." % when
-        if scheda["deload"].get("telegram_commands"):
-            txt += " Puoi usare /anticipascarico o /ritardascarico."
-        notes.insert(0, txt)
+        notes.insert(0, "Scarico tra 5 sedute, previsto dal %s (schema 3-1-2-1). "
+                        "Per anticiparlo o rimandarlo, scrivilo nella chat con Claude." % when)
     elif not deload and remaining == 2:
         notes.insert(0, "Scarico tra 2 sedute, previsto dal %s." % when)
     if deload:

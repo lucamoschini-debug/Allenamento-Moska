@@ -185,7 +185,8 @@ class TestDeload(unittest.TestCase):
         ws = self.heavy_block(15)                       # ultima seduta sab 19/12
         m = msg(ws, D(2026, 12, 21))
         self.assertIn("Note: Scarico tra 5 sedute, previsto dal 28/12 (schema 3-1-2-1).", m)
-        self.assertNotIn("/anticipascarico", m)        # comandi non ancora attivi
+        self.assertIn("Per anticiparlo o rimandarlo, scrivilo nella chat con Claude.", m)
+        self.assertNotIn("/anticipascarico", m)
         m = msg(self.heavy_block(18), D(2026, 12, 25))  # ultima seduta gio 24/12
         self.assertIn("Scarico tra 2 sedute, previsto dal 28/12.", m)
 
@@ -248,6 +249,15 @@ class TestCommands(unittest.TestCase):
         p, _ = self.plan_after(20)
         p.add_session({})
         self.assertEqual([p.command("anticipa"), p.command("ritarda")], ["in_corso", "in_corso"])
+
+    def test_commands_from_scheda(self):
+        sch = json.loads(json.dumps(SCHEDA))
+        self.assertEqual(sch["deload"]["commands"], [])
+        sch["deload"]["commands"] = [["2026-12-01", "ritarda"]]
+        m = ciclo.build_message([done("2026-11-30", 1)], ROUTINES, sch, D(2026, 12, 2))
+        self.assertIn("Scarico: tra 24 sedute", m)
+        m = ciclo.build_message([done("2026-11-30", 1)], ROUTINES, sch, D(2026, 12, 1))   # vale dal giorno dopo
+        self.assertIn("Scarico: tra 19 sedute", m)
 
     def test_events_apply_from_next_day(self):
         ws = [done("2026-11-30", 1), done("2026-12-01", 2)]
