@@ -198,7 +198,7 @@ def advise(rex, sess, scheda, names, deload):
     if cfg.get("core") or rr is None:
         reps = [x.get("reps") for x in work if x.get("reps")]
         r = ("%d" % reps[0] if len(set(reps)) == 1 else "/".join(map(str, reps))) if reps else "?"
-        out["line"] = "- %s — %dx%s (solo serie e ripetizioni, niente progressione)" % (name, n, r)
+        out["line"] = "- %s — %d serie da %s ripetizioni (niente progressione)" % (name, n, r)
         return out
 
     lo, hi = int(rr["start"]), int(rr["end"])
@@ -209,7 +209,7 @@ def advise(rex, sess, scheda, names, deload):
     rloads = [m._w(x) for x in work if x.get("weight_kg")]
     rload = Counter(rloads).most_common(1)[0][0] if rloads else None
     hist = history(tid, sess, scheda)
-    head = "- %s — %dx%d-%d — " % (name, n, lo, hi)
+    head = "- %s — %d serie da %d-%d ripetizioni — " % (name, n, lo, hi)
     last = "; " + _last_txt(*hist[0]) if hist else ""
 
     if not hist and (rload is None or cfg.get("calibrate")):
@@ -227,8 +227,7 @@ def advise(rex, sess, scheda, names, deload):
         return out
 
     if not hist:
-        out["line"] = head + "%s (carico della routine, prima seduta: obiettivo %d-%d ripetizioni)" % (
-            fmt_load(base, unit), lo, hi)
+        out["line"] = head + "%s (carico della routine, prima seduta)" % fmt_load(base, unit)
         return out
 
     ws = hist[0][1]
@@ -298,10 +297,7 @@ def build_message(workouts, routines, scheda, today):
         updates, no_step = [], []
         for rex in by_num[num].get("exercises", []):
             a = advise(rex, sess, scheda, names, deload)
-            line = a["line"]
-            if rex.get("notes"):
-                line += " [%s]" % rex["notes"].strip()
-            out.append(line)
+            out.append(a["line"])  # le note delle routine sono già in Hevy
             if a["update"] is not None:
                 unit = scheda["exercises"].get(rex.get("exercise_template_id"), {}).get("unit")
                 updates.append("%s a %s" % (a["name"], m.fmt_num(a["update"]) + " kg"

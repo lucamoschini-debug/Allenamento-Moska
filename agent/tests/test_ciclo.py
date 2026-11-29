@@ -70,6 +70,17 @@ class TestRotation(unittest.TestCase):
         self.assertIn("Oggi: 1 Upper pesante (ciclo 1, seduta 1 di 5)", m)
         self.assertIn("— 27,5 kg (carico della routine, prima seduta", line(m, "Chest Press"))
         self.assertIn("18 kg totali (9 per mano)", line(m, "Curl Bicipiti"))
+        self.assertIn("- Chest Press (Macchina) — 3 serie da 6-8 ripetizioni — 27,5 kg", m)
+
+    def test_routine_notes_not_in_message(self):
+        r = json.loads(json.dumps(ROUTINES))
+        r[0]["exercises"][0]["notes"] = "Gomiti a 45 gradi."
+        self.assertNotIn("Gomiti", ciclo.build_message([], r, SCHEDA, D(2026, 11, 30)))
+
+    def test_one_session_at_top_is_enough(self):
+        # regola del coach: basta una seduta con tutte le serie al massimo
+        ws = [done("2026-11-30", 1, [(CHEST, [st(27.5, 8)] * 3)]), done("2026-12-01", 2)]
+        self.assertIn("GRADINO", line(msg(ws, D(2026, 12, 3)), "Chest Press"))
 
     def test_next_after_last_and_new_cycle(self):
         ws = [done("2026-11-30", 1), done("2026-12-01", 2)]
@@ -125,14 +136,14 @@ class TestProgression(unittest.TestCase):
         days = ["2026-11-30", "2026-12-01", "2026-12-03", "2026-12-04", "2026-12-06",
                 "2026-12-07", "2026-12-09", "2026-12-10", "2026-12-12", "2026-12-13"]
         ws = [done(d, (i + 1) % 5 + 1, low if i % 5 == 0 else ()) for i, d in enumerate(days)]
-        self.assertIn("— 65 kg di dischi (-1 gradino: 2 sedute sotto le 6 ripetizioni",
+        self.assertIn("— 60 kg (-1 gradino: 2 sedute sotto le 6 ripetizioni",
                       line(msg(ws, D(2026, 12, 15)), "Leg Press"))
-        self.assertIn("Leg Press Orizzontale (Macchina) a 65 kg", msg(ws, D(2026, 12, 15)))
+        self.assertIn("Leg Press Orizzontale (Macchina) a 60 kg", msg(ws, D(2026, 12, 15)))
 
     def test_one_session_below_min_is_not_enough(self):
         ws = [done("2026-11-30", 2, [(LEGP, [st(70, 5)] * 3)]), done("2026-12-01", 3), done("2026-12-03", 4),
               done("2026-12-04", 5), done("2026-12-06", 1)]
-        self.assertIn("— 70 kg di dischi (stesso carico", line(msg(ws, D(2026, 12, 8)), "Leg Press"))
+        self.assertIn("— 70 kg (stesso carico", line(msg(ws, D(2026, 12, 8)), "Leg Press"))
 
     def test_vertical_traction_shared_between_1_and_4(self):
         ws = [done("2026-11-30", 1, [(TRAZ, [st(40, 8)] * 3)]), done("2026-12-01", 2), done("2026-12-03", 3)]
@@ -146,7 +157,7 @@ class TestProgression(unittest.TestCase):
 
     def test_core_without_progression(self):
         m = msg([done("2026-11-30", 1)], D(2026, 12, 1))
-        self.assertIn("- Dead Bug — 3x8 (solo serie e ripetizioni, niente progressione)", m)
+        self.assertIn("- Dead Bug — 3 serie da 8 ripetizioni (niente progressione)", m)
 
 
 class TestDeload(unittest.TestCase):

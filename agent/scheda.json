@@ -30,7 +30,7 @@
     "08A2974E": {"name": "Rematore T Bar", "step_kg": 5, "unit": "dischi", "calibrate": true},
     "93A552C6": {"name": "Pushdown Tricipiti", "step_kg": 2.5},
     "37FCC2BB": {"name": "Curl Bicipiti (Manubrio)", "step_kg": 2, "unit": "manubri"},
-    "0EB695C9": {"name": "Leg Press Orizzontale (Macchina)", "step_kg": 5, "unit": "dischi"},
+    "0EB695C9": {"name": "Leg Press Orizzontale (Macchina)", "step_kg": 10},
     "3D1CDC75": {"name": "Belt Squat (Macchina)", "step_kg": 5, "unit": "dischi", "calibrate": true},
     "75A4F6C4": {"name": "Leg Extension (Macchina)", "step_kg": 2.5},
     "11A123F3": {"name": "Leg Curl Seduto (Macchina)", "step_kg": 2.5},
