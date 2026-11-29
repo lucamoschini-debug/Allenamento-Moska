@@ -836,6 +836,18 @@ def load_scheda(path=SCHEDA_PATH):
         return json.load(f)
 
 
+def _deliver(msg, args):
+    if args.prova:
+        msg = "[PROVA] " + msg
+    if args.dry_run:
+        print(msg)
+        print("\n[dry run: %d caratteri, non inviato]" % len(msg))
+        return 0
+    message_id = telegram_send(msg)
+    print("OK: messaggio inviato (%d caratteri, message_id %s)" % (len(msg), message_id))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dry-run", action="store_true", help="stampa il messaggio senza inviarlo")
@@ -847,11 +859,19 @@ def main(argv=None):
     try:
         scheda = load_scheda()
         today = dt.date.fromisoformat(args.today) if args.today else today_rome()
+        fixture = None
         if args.fixture:
             with open(args.fixture, encoding="utf-8") as f:
-                workouts = json.load(f)["workouts"]
+                fixture = json.load(f)
+            workouts = fixture["workouts"]
         else:
             workouts = fetch_workouts()
+        if scheda.get("source") == "hevy_folder":
+            # Scheda dal 30/11/2026: la scheda sono le routine della cartella Hevy.
+            import ciclo
+            routines = fixture["routines"] if fixture else fetch_routines()
+            msg = ciclo.build_message(workouts, routines, scheda, today)
+            return _deliver(msg, args)
         classified = classify(workouts, scheda)
         routines = None
         if not args.fixture:
@@ -860,15 +880,7 @@ def main(argv=None):
             except FetchError as e:
                 print("AVVISO: routine Hevy non lette (%s): uso solo la scheda" % e, file=sys.stderr)
         msg = build_message(classified, scheda, today, routines)
-        if args.prova:
-            msg = "[PROVA] " + msg
-        if args.dry_run:
-            print(msg)
-            print("\n[dry run: %d caratteri, non inviato]" % len(msg))
-            return 0
-        message_id = telegram_send(msg)
-        print("OK: messaggio inviato (%d caratteri, message_id %s)" % (len(msg), message_id))
-        return 0
+        return _deliver(msg, args)
     except FetchError as e:
         print("ERRORE: %s" % e, file=sys.stderr)
         return 1

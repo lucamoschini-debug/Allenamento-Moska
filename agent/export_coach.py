@@ -24,6 +24,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import morning  # noqa: E402
+import ciclo  # noqa: E402
+
+OLD_SCHEDA = os.path.join(HERE, "archivio", "scheda_v19.json")
 
 TYPE = {"warmup": "riscaldamento", "normal": "lavoro", "failure": "cedimento", "dropset": "dropset"}
 
@@ -73,7 +76,8 @@ def main(argv):
         sys.exit("ERRORE: serve openpyxl (pip install openpyxl)")
 
     try:
-        scheda = morning.load_scheda()
+        scheda = morning.load_scheda(OLD_SCHEDA)      # sedute fino al 28/11
+        new = morning.load_scheda()                    # scheda dal 30/11: routine della cartella Hevy
         workouts = sorted(morning.fetch_workouts(), key=lambda w: w["start_time"])
         routines = morning.fetch_routines()
     except morning.FetchError as e:
@@ -81,6 +85,15 @@ def main(argv):
 
     classified = morning.classify(workouts, scheda)
     label = {id(w): l for w, l in classified}
+    new_deload = {}
+    try:
+        by_num = ciclo.folder_routines(routines, new)
+        for s in ciclo.sessions(workouts, by_num, new):
+            label[id(s["w"])] = ciclo.routine_label(by_num[s["num"]])
+            new_deload[id(s["w"])] = s["deload"]
+    except ciclo.SchedaError:
+        pass
+    dumbbells = {tid for tid, x in new["exercises"].items() if x.get("unit") == "manubri"}
     tmap = morning.template_map([(w, None) for w in workouts])
     it_title = {}
     for w in workouts:
@@ -121,8 +134,8 @@ def main(argv):
     ws.title = "Allenamenti"
     first = morning.to_rome(workouts[0]["start_time"]).strftime("%d/%m/%Y") if workouts else "-"
     last = morning.to_rome(workouts[-1]["start_time"]).strftime("%d/%m/%Y") if workouts else "-"
-    ws["A1"] = "Allenamenti Hevy — %d allenamenti, %s - %s (scheda %s %s)" % (
-        len(workouts), first, last, scheda["version"], scheda["version_id"])
+    ws["A1"] = "Allenamenti Hevy — %d allenamenti, %s - %s (fino al 28/11 scheda %s, dal 30/11 cartella Hevy %s)" % (
+        len(workouts), first, last, scheda["version"], new["folder_id"])
     ws["A1"].font = Font(name=F, bold=True, size=13)
     ws["A2"] = ("Una riga per serie, riscaldamenti inclusi (in grigio). Orari Europe/Rome. 'Seduta' = riconoscimento dello script "
                 "dagli esercizi. 'Scarico' = settimana di scarico della scheda (sedute escluse dalla progressione).")
@@ -135,9 +148,10 @@ def main(argv):
         t = morning.to_rome(w["start_time"])
         lab = label.get(id(w)) or ("Core" if morning.norm(w["title"]).startswith("core") else
                                    "ricostruita" if "ricostruita" in morning.norm(w["title"]) else "")
-        deload = "scarico" if morning.in_deload(scheda, t.date()) else ""
+        dl = new_deload[id(w)] if id(w) in new_deload else morning.in_deload(scheda, t.date())
+        deload = "scarico" if dl else ""
         for e in w["exercises"]:
-            tf = total_from.get(morning.norm(e["title"]))
+            tf = total_from.get(morning.norm(e["title"])) or (dt.date.min if e.get("exercise_template_id") in dumbbells else None)
             for j, st in enumerate(e["sets"], 1):
                 r += 1
                 kg = st.get("weight_kg")
@@ -175,7 +189,7 @@ def main(argv):
             else:
                 rng = ranges.get(tid, "")
             hand = ""
-            if morning.norm(name) in total_from:
+            if morning.norm(name) in total_from or tid in dumbbells:
                 hand = num_list([(x.get("weight_kg") or 0) / 2 for x in work])
             put(ws2, r + 1, [rt["title"].strip(), i, name, e.get("title"), len(warm), len(work), rng,
                              num_list([x.get("weight_kg") or 0 for x in work]), hand,

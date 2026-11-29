@@ -2,6 +2,17 @@
 
 `morning.py` legge gli allenamenti da Hevy, calcola la prossima seduta della scheda (`scheda.json`) con i carichi suggeriti e invia un messaggio Telegram. Tutto a regole, riproducibile, solo libreria standard di Python (3.9+).
 
+## Scheda dal 30/11/2026 (`ciclo.py`)
+
+La scheda sono le 5 routine della cartella Hevy "Scheda 30/11" (`folder_id` in `scheda.json`): esercizi, serie, rep_range e note si leggono ogni mattina da `GET /v1/routines`. `scheda.json` (`"source": "hevy_folder"`) contiene solo le regole. La scheda fino al 28/11 (v19, sedute "Giorno 1-5") è in `archivio/scheda_v19.json` e serve solo allo storico e all'export.
+
+- **Sedute**: un allenamento è della scheda se viene da una sua routine (`routine_id`) o se il titolo inizia come le sue routine ("30/11 - 3 ..."). Esclusi "Core..." e i titoli con "ricostruita".
+- **Rotazione a cicli**: 1 → 5; la prossima seduta è quella dopo l'ultima registrata (si parte dalla 1). Un ciclo nuovo inizia quando il numero della routine non cresce. Riposo se oggi sarebbe il quarto giorno di allenamento di fila. Il giorno dopo la routine 5: "Camminata in salita 40-60 minuti".
+- **Doppia progressione** per esercizio (codice Hevy, quindi Trazione verticale e Alzate laterali hanno una progressione unica tra due routine), solo sulle sedute della scheda nuova non di scarico, serie `normal` e `failure`. Carico di lavoro della seduta = il più frequente. Tutte le serie al massimo del range → +1 gradino ("GRADINO", riparti dal minimo) e la riga "Routine da aggiornare in Hevy". Più di metà delle serie sotto il minimo per 2 sedute di fila allo stesso carico → -1 gradino. Altrimenti stesso carico, +1 ripetizione. Prima seduta: carico della routine. Rematore T Bar e Belt Squat (e ogni esercizio senza carico in routine): da tarare, poi vale il carico usato. Core (Dead Bug, Bird Dog): solo serie e ripetizioni.
+- **Gradini** in `scheda.json` → `exercises` (per codice Hevy): pacco pesi e cavi 2,5; macchine a dischi e Multipower 5; manubri 2 sul totale; Curl Panca Scott 2,5. Un esercizio nuovo senza gradino usa `default_step_kg` e il messaggio lo segnala.
+- **Unità**: manubri = totale dei due (mostrato anche per mano), tranne il Rematore al cavo a un braccio; bilancieri con la barra; Multipower e macchine a dischi = dischi.
+- **Scarico**: ciclo 5, 10, ... (dopo 4 cicli pesanti) e i periodi in `deload.periods` (21-27/12/2026); dal `cycle_count_reset` (28/12/2026) il conteggio dei cicli riparte. Stesse serie, carico -15/20% dall'ultimo carico di lavoro (il gradino più alto tra -20% e -15%, altrimenti il più vicino a -17,5%), RPE 6, niente cedimento, routine da non toccare. Le sedute di scarico non contano: dopo si riparte dall'ultimo carico prima dello scarico. Scarico anticipato (stanchezza, sonno, dolori): si aggiunge un periodo in `deload.periods`.
+
 ## Uso
 
 ```
@@ -21,7 +32,7 @@ Variabili d'ambiente: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. La chiave Hevy �
 - Il token non viene mai stampato; gli errori sono riportati senza traceback e senza URL.
 - Nessun dato viene salvato.
 
-## Regole
+## Regole della scheda fino al 28/11 (archivio)
 
 - **Riconoscimento seduta**: dagli esercizi registrati (titoli Hevy della scheda, legacy compresi), non dal titolo dell'allenamento. A parità di punteggio vince la seduta attesa in rotazione. "Camminata" è ignorata, e così gli allenamenti il cui titolo inizia con "Core". Orari UTC convertiti in Europe/Rome.
 - **Rotazione**: Upper A → Lower A → Upper B → Upper C → Lower B → 1-2 giorni di riposo. Dopo Lower B di ieri/oggi: riposo consigliato e seduta di domani, a meno che il riposo sia già stato fatto prima del Lower B (almeno un giorno libero dalla seduta precedente; il Core non conta come seduta). Allenamento già registrato oggi: lo dice e indica la successiva.

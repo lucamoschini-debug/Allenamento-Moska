@@ -20,7 +20,7 @@ def wk(start, exercises, title="x"):
     return {"title": title, "start_time": start, "exercises": [{"title": t, "sets": ss} for t, ss in exercises]}
 
 
-SCHEDA = morning.load_scheda()
+SCHEDA = morning.load_scheda(os.path.join(os.path.dirname(HERE), "archivio", "scheda_v19.json"))
 
 
 def ex_cfg(session, name):
