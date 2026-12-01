@@ -52,7 +52,7 @@
     },
     "08A2974E": {
       "name": "Rematore T Bar",
-      "step_kg": 5,
+      "step_kg": 2.5,
       "unit": "dischi",
       "calibrate": true
     },

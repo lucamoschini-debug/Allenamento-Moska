@@ -265,7 +265,7 @@ def advise(rex, sess, scheda, names, deload):
     work = [x for x in rex.get("sets", []) if x.get("type") != "warmup"]
     rr = next((x["rep_range"] for x in work if x.get("rep_range") and x["rep_range"].get("start")), None)
     n = len(work)
-    out = {"name": name, "update": None, "no_step": False}
+    out = {"name": name, "update": None, "no_step": False, "load": None, "rload": None}
 
     if cfg.get("core") or rr is None:
         reps = [x.get("reps") for x in work if x.get("reps")]
@@ -280,6 +280,7 @@ def advise(rex, sess, scheda, names, deload):
     unit = cfg.get("unit")
     rloads = [m._w(x) for x in work if x.get("weight_kg")]
     rload = Counter(rloads).most_common(1)[0][0] if rloads else None
+    out["rload"] = rload
     hist = history(tid, sess, scheda)
     head = "- %s — %d serie da %d-%d ripetizioni — " % (name, n, lo, hi)
     last = "; " + _last_txt(*hist[0]) if hist else ""
@@ -300,6 +301,7 @@ def advise(rex, sess, scheda, names, deload):
 
     if not hist:
         out["line"] = head + "%s (carico della routine, prima seduta)" % fmt_load(base, unit)
+        out["load"] = base
         return out
 
     def at_load(w2):
@@ -324,9 +326,8 @@ def advise(rex, sess, scheda, names, deload):
     else:
         new = base
         goal = "stesso carico, obiettivo +1 ripetizione (fino a %d)" % hi
-        if rload is not None and rload != base:
-            goal += "; in routine c'è %s" % (m.fmt_num(rload) + " kg")
     out["line"] = head + "%s (%s%s)" % (fmt_load(new, unit), goal, last)
+    out["load"] = new
     return out
 
 
@@ -345,6 +346,25 @@ def italian_names(workouts):
 def scheda_events(scheda):
     """Comandi di scarico scritti in scheda.json: [(giorno, "anticipa"|"ritarda")]."""
     return [(dt.date.fromisoformat(d), c) for d, c in scheda["deload"].get("commands", [])]
+
+
+def routine_updates(by_num, sess, scheda, names):
+    """Per ogni routine, gli esercizi il cui carico da usare (ultimo carico di lavoro
+    valido, o il gradino nuovo) è diverso dal carico scritto nella routine."""
+    out = []
+    for num in sorted(by_num):
+        items = []
+        for rex in by_num[num].get("exercises", []):
+            a = advise(rex, sess, scheda, names, False)
+            if a["load"] is None or a["load"] == a["rload"]:
+                continue
+            unit = scheda["exercises"].get(rex.get("exercise_template_id"), {}).get("unit")
+            tot = " totali" if unit == "manubri" else ""
+            now = "ora %s" % m.fmt_num(a["rload"]) if a["rload"] is not None else "ora senza carico"
+            items.append("%s %s kg%s (%s)" % (a["name"], m.fmt_num(a["load"]), tot, now))
+        if items:
+            out.append("%s: %s" % (routine_label(by_num[num]), ", ".join(items)))
+    return out
 
 
 def build_message(workouts, routines, scheda, today, events=None):
@@ -385,21 +405,14 @@ def build_message(workouts, routines, scheda, today, events=None):
         out.append("Oggi: riposo (%d giorni di allenamento di fila). Prossima seduta: %s." % (streak, nxt))
     else:
         out.append("Oggi: " + nxt)
-        updates, no_step = [], []
+        no_step = []
         for rex in by_num[num].get("exercises", []):
             a = advise(rex, sess, scheda, names, deload)
             out.append(a["line"])  # le note delle routine sono già in Hevy
-            if a["update"] is not None:
-                unit = scheda["exercises"].get(rex.get("exercise_template_id"), {}).get("unit")
-                updates.append("%s a %s" % (a["name"], m.fmt_num(a["update"]) + " kg"
-                                            + (" totali" if unit == "manubri" else "")))
             if a["no_step"]:
                 no_step.append(a["name"])
         if deload:
             notes.insert(0, scheda["deload"]["note"])
-            footer.append("Routine Hevy: non toccarle durante lo scarico.")
-        else:
-            footer.append("Routine da aggiornare in Hevy: " + ("; ".join(updates) if updates else "nessuna"))
         if no_step:
             notes.append("Gradino non definito in scheda (uso %s kg): %s." % (
                 m.fmt_num(scheda["default_step_kg"]), ", ".join(no_step)))
@@ -411,9 +424,14 @@ def build_message(workouts, routines, scheda, today, events=None):
                         "Prossimo scarico previsto dal %s." % nxt_deload.strftime("%d/%m"))
     elif not deload and remaining == 5:
         notes.insert(0, "Scarico tra 5 sedute, previsto dal %s (schema 3-1-2-1). "
-                        "Per anticiparlo o rimandarlo, scrivilo nella chat con Claude." % when)
+                        "Per anticiparlo o rimandarlo scrivimelo nella chat dell'agente." % when)
     elif not deload and remaining == 2:
         notes.insert(0, "Scarico tra 2 sedute, previsto dal %s." % when)
+    if deload:
+        footer.append("Routine Hevy: non toccarle durante lo scarico.")
+    else:
+        ups = routine_updates(by_num, sess, scheda, names)
+        footer.append("Routine da aggiornare in Hevy: " + ("; ".join(ups) if ups else "nessuna"))
     if deload:
         footer.append("Scarico in corso: %d/%d" % (plan.next_index(), length))
     else:

@@ -133,7 +133,30 @@ class TestProgression(unittest.TestCase):
         ws += [done("2026-12-01", 2)]   # prossima: 3 Push, che ha anche la Chest Press
         m = msg(ws, D(2026, 12, 3))
         self.assertIn("— 30 kg (GRADINO +2,5 kg: tutte le serie a 8, riparti da 6 ripetizioni", line(m, "Chest Press"))
-        self.assertIn("Routine da aggiornare in Hevy: Chest Press (Macchina) a 30 kg", m)
+        self.assertIn("Routine da aggiornare in Hevy: 1 Upper pesante: Chest Press (Macchina) 30 kg (ora 27,5); 3 Push: Chest Press (Macchina) 30 kg (ora 27,5)", m)
+
+    def test_tbar_step_2_5(self):
+        ws = [done("2026-11-30", 1, [(TBAR, [st(15, 8), st(17.5, 8), st(17.5, 8)])]), done("2026-12-01", 2)]
+        m = ciclo.build_message(ws + [done("2026-12-03", 3), done("2026-12-04", 4), done("2026-12-05", 5)],
+                                ROUTINES, SCHEDA, D(2026, 12, 7))
+        self.assertIn("— 20 kg di dischi (GRADINO +2,5 kg", line(m, "Rematore T Bar"))
+
+    def test_routine_updates_list_every_difference(self):
+        # Chest Press al tetto (gradino) e Trazione a un carico diverso dalla routine, senza gradino
+        ws = [done("2026-11-30", 1, [(CHEST, [st(30, 8)] * 3), (TRAZ, [st(42.5, 7)] * 3), (CURL, [st(18, 10)] * 2)])]
+        m = msg(ws, D(2026, 12, 1))
+        self.assertIn("Routine da aggiornare in Hevy: 1 Upper pesante: Chest Press (Macchina) 32,5 kg (ora 27,5), "
+                      "Trazione verticale (macchina) 42,5 kg (ora 40); 3 Push: Chest Press (Macchina) 32,5 kg (ora 27,5); "
+                      "4 Pull: Trazione verticale (macchina) 42,5 kg (ora 40)", m)
+        self.assertNotIn("Curl Bicipiti (Manubrio) 18", m)     # uguale alla routine: non serve
+        # anche nei giorni di riposo
+        rest = ws + [done("2026-12-01", 2), done("2026-12-02", 3, [(CHEST, [st(32.5, 6)] * 3)])]
+        self.assertIn("Oggi: riposo", msg(rest, D(2026, 12, 3)))
+        self.assertIn("Routine da aggiornare in Hevy: 1 Upper pesante: Chest Press (Macchina) 32,5 kg (ora 27,5)", msg(rest, D(2026, 12, 3)))
+
+    def test_calibrated_load_goes_to_routine(self):
+        ws = [done("2026-11-30", 1, [(TBAR, [st(17.5, 7)] * 3)])]
+        self.assertIn("Rematore T Bar 17,5 kg (ora 15)", msg(ws, D(2026, 12, 1)))
 
     def test_same_load_plus_one_rep(self):
         ws = [done("2026-11-30", 1, [(CHEST, [st(27.5, 8), st(27.5, 7), st(27.5, 6)])]), done("2026-12-01", 2)]
@@ -153,7 +176,7 @@ class TestProgression(unittest.TestCase):
         ws = [done(d, (i + 1) % 5 + 1, low if i % 5 == 0 else ()) for i, d in enumerate(days)]
         self.assertIn("— 60 kg (-1 gradino: 2 sedute sotto le 6 ripetizioni",
                       line(msg(ws, D(2026, 12, 15)), "Leg Press"))
-        self.assertIn("Leg Press Orizzontale (Macchina) a 60 kg", msg(ws, D(2026, 12, 15)))
+        self.assertIn("2 Lower A (quadricipiti): Leg Press Orizzontale (Macchina) 60 kg (ora 70)", msg(ws, D(2026, 12, 15)))
 
     def test_one_session_below_min_is_not_enough(self):
         ws = [done("2026-11-30", 2, [(LEGP, [st(70, 5)] * 3)]), done("2026-12-01", 3), done("2026-12-03", 4),
@@ -200,7 +223,7 @@ class TestDeload(unittest.TestCase):
         ws = self.heavy_block(15)                       # ultima seduta sab 19/12
         m = msg(ws, D(2026, 12, 21))
         self.assertIn("Note: Scarico tra 5 sedute, previsto dal 28/12 (schema 3-1-2-1).", m)
-        self.assertIn("Per anticiparlo o rimandarlo, scrivilo nella chat con Claude.", m)
+        self.assertIn("Per anticiparlo o rimandarlo scrivimelo nella chat dell'agente.", m)
         self.assertNotIn("/anticipascarico", m)
         m = msg(self.heavy_block(18), D(2026, 12, 25))  # ultima seduta gio 24/12
         self.assertIn("Scarico tra 2 sedute, previsto dal 28/12.", m)
