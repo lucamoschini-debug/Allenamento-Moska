@@ -33,18 +33,28 @@ class SchedaError(Exception):
 # --------------------------------------------------------------------------
 
 def folder_routines(routines, scheda):
-    """{numero: routine} dalle routine della cartella della scheda."""
+    """{numero: routine} della scheda. Le routine si riconoscono dal codice Hevy
+    (scheda.json -> routine_ids), che non cambia se Luca le sposta o le rinomina;
+    per un numero senza codice valgono il titolo "30/11 - N ..." oppure la
+    cartella (folder_id, se indicata). La cartella non è obbligatoria."""
+    by_id = {r.get("id"): r for r in routines or []}
     out = {}
+    for n, rid in scheda.get("routine_ids", {}).items():
+        if rid in by_id:
+            out[int(n)] = by_id[rid]
+    prefix = scheda.get("routine_title_prefix")
     for r in routines or []:
-        if r.get("folder_id") != scheda["folder_id"]:
-            continue
         mt = TITLE_NUM.match(r.get("title") or "")
-        if mt:
+        if not mt or int(mt.group(1)) in out:
+            continue
+        title_ok = prefix and (r.get("title") or "").strip().startswith(prefix)
+        folder_ok = scheda.get("folder_id") and r.get("folder_id") == scheda["folder_id"]
+        if title_ok or folder_ok:
             out[int(mt.group(1))] = r
     missing = [n for n in range(1, scheda["rotation_size"] + 1) if n not in out]
     if missing:
-        raise SchedaError("routine %s non trovate nella cartella Hevy %s"
-                          % (", ".join(map(str, missing)), scheda["folder_id"]))
+        raise SchedaError("routine %s della scheda non trovate in Hevy (né per codice né per titolo)"
+                          % ", ".join(map(str, missing)))
     return out
 
 

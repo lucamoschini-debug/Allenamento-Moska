@@ -118,8 +118,8 @@ def main(argv):
     ws.title = "Allenamenti"
     first = morning.to_rome(workouts[0]["start_time"]).strftime("%d/%m/%Y") if workouts else "-"
     last = morning.to_rome(workouts[-1]["start_time"]).strftime("%d/%m/%Y") if workouts else "-"
-    ws["A1"] = "Allenamenti Hevy — %d allenamenti, %s - %s (fino al 28/11 routine Giorno 1-5, dal 30/11 cartella Hevy %s)" % (
-        len(workouts), first, last, new["folder_id"])
+    ws["A1"] = "Allenamenti Hevy — %d allenamenti, %s - %s (fino al 28/11 routine Giorno 1-5, dal 30/11 routine 30/11 - 1-5)" % (
+        len(workouts), first, last)
     ws["A1"].font = Font(name=F, bold=True, size=13)
     ws["A2"] = ("Una riga per serie, riscaldamenti inclusi (in grigio). Orari Europe/Rome. 'Seduta' = routine da cui è partito "
                 "l'allenamento. 'Scarico' = sedute di scarico (escluse dalla progressione). Manubri: in Hevy il totale dei due.")

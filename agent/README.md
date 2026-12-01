@@ -4,7 +4,7 @@
 
 ## Scheda dal 30/11/2026 (`ciclo.py`)
 
-La scheda sono le 5 routine della cartella Hevy "Scheda 30/11" (`folder_id` in `scheda.json`): esercizi, serie, rep_range e note si leggono ogni mattina da `GET /v1/routines`. `scheda.json` contiene solo le regole. Della scheda fino al 28/11 (routine "Giorno 1-5") restano solo dati in `archivio/storico.json`: settimana di scarico 27/10-02/11, nomi delle routine per codice, range per esercizio, esercizi con manubri a totale. Servono all'export e alle analisi; il calcolo vecchio è stato tolto (resta nella cronologia git).
+La scheda sono le 5 routine Hevy "30/11 - 1…5": esercizi, serie e rep_range si leggono ogni mattina da `GET /v1/routines`. Le routine si riconoscono dal loro codice Hevy (`routine_ids` in `scheda.json`), quindi possono stare in qualunque cartella o in nessuna e si possono rinominare; senza codice vale il titolo "30/11 - N". `scheda.json` contiene solo le regole. Della scheda fino al 28/11 (routine "Giorno 1-5") restano solo dati in `archivio/storico.json`: settimana di scarico 27/10-02/11, nomi delle routine per codice, range per esercizio, esercizi con manubri a totale. Servono all'export e alle analisi; il calcolo vecchio è stato tolto (resta nella cronologia git).
 
 - **Sedute**: un allenamento è della scheda se viene da una sua routine (`routine_id`) o se il titolo inizia come le sue routine ("30/11 - 3 ..."). Esclusi "Core..." e i titoli con "ricostruita".
 - **Rotazione a cicli**: 1 → 5; la prossima seduta è quella dopo l'ultima registrata (si parte dalla 1). Un ciclo nuovo inizia quando il numero della routine non cresce. Riposo se oggi sarebbe il quarto giorno di allenamento di fila. Il giorno dopo la routine 5: "Camminata in salita 40-60 minuti".
@@ -47,7 +47,7 @@ Crea `AAAAMMGG - Routine e storico carichi Hevy Luca.xlsx`, un file con due fogl
 
 - `morning.py` – Hevy (solo GET), Telegram (solo sendMessage), controllo degli host, avviso degli errori.
 - `ciclo.py` – rotazione, riposo, doppia progressione, scarico a sedute, date previste.
-- `scheda.json` – regole della scheda dal 30/11: cartella Hevy, gradini per esercizio, scarico, comandi di scarico.
+- `scheda.json` – regole della scheda dal 30/11: codici delle 5 routine Hevy, gradini per esercizio, scarico, comandi di scarico.
 - `archivio/storico.json` – dati della scheda fino al 28/11 (nessun calcolo).
 - `export_coach.py` – export Excel per il coach (vedi sopra).
 - `tests/` – test con dati **inventati**.

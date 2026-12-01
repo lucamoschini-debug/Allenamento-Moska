@@ -15,7 +15,7 @@ import morning  # noqa: E402
 
 D = dt.date
 SCHEDA = morning.load_scheda()
-FOLDER = SCHEDA["folder_id"]
+FOLDER = 4119706
 
 CHEST, TRAZ, TBAR, CURL, CORE = "7EB3F7C3", "72880C57", "08A2974E", "37FCC2BB", "D8911FC4"
 LEGP, HIP = "0EB695C9", "68CE0B9B"
@@ -87,6 +87,21 @@ class TestRotation(unittest.TestCase):
         self.assertIn("Oggi: 3 Push (seduta 3 di 5)", msg(ws, D(2026, 12, 3)))
         ws = [done("2026-12-0%d" % i, i) for i in range(1, 6)]
         self.assertIn("Oggi: 1 Upper pesante (seduta 1 di 5)", msg(ws, D(2026, 12, 7)))
+
+    def test_routines_found_by_id_in_any_folder(self):
+        sch = json.loads(json.dumps(SCHEDA))
+        sch["routine_ids"] = {str(n): "r%d" % n for n in range(1, 6)}
+        moved = json.loads(json.dumps(ROUTINES))
+        for r in moved:
+            r["folder_id"] = None
+            r["title"] = r["title"].replace("30/11 - ", "Nuovo nome ")   # spostate e rinominate
+        self.assertIn("Oggi: 1 Upper pesante", ciclo.build_message([], moved, sch, D(2026, 11, 30)).replace("Nuovo nome 1 ", "1 "))
+
+    def test_routines_found_by_title_without_folder(self):
+        moved = json.loads(json.dumps(ROUTINES))
+        for r in moved:
+            r["folder_id"] = None
+        self.assertEqual(sorted(ciclo.folder_routines(moved, SCHEDA)), [1, 2, 3, 4, 5])
 
     def test_title_fallback_and_ignored_workouts(self):
         w = done("2026-11-30", 1)
@@ -286,7 +301,7 @@ class TestMain(unittest.TestCase):
         rc, out, err = self.run_main({"workouts": [], "routines": ROUTINES[:4]})
         self.assertEqual(rc, 1)
         self.assertIn("ERRORE", err)
-        self.assertIn("routine 5 non trovate", err)
+        self.assertIn("routine 5 della scheda non trovate in Hevy", err)
 
 
 if __name__ == "__main__":

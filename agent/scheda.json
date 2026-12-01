@@ -1,9 +1,16 @@
 {
   "version": "30/11",
   "source": "hevy_folder",
-  "version_rule": "Scheda dal 30/11/2026: esercizi, serie, rep_range e note si leggono dalle routine della cartella Hevy (folder_id). Qui solo le regole: gradini, rotazione a cicli, scarico. Regole definitive del 29/11: scarico a sedute (20 pesanti, 5 di scarico), date previste con lo schema 3-1-2-1.",
+  "version_rule": "Scheda dal 30/11/2026: esercizi, serie, rep_range e note si leggono dalle 5 routine Hevy della scheda (routine_ids: valgono in qualunque cartella). Qui solo le regole: gradini, rotazione a cicli, scarico. Regole definitive del 29/11: scarico a sedute (20 pesanti, 5 di scarico), date previste con lo schema 3-1-2-1.",
   "timezone": "Europe/Rome",
-  "folder_id": 4119706,
+  "routine_ids": {
+    "1": "7098ea02-495b-4666-b776-f880807b18db",
+    "2": "b35153b8-512a-46cd-8993-04b1287a205a",
+    "3": "c613e96c-4260-497a-95dc-b1b35ec56b25",
+    "4": "88b9d620-dd4a-4cdc-b01a-8468aa8ed598",
+    "5": "7996ce3c-dcee-48bf-ba45-3e010c1b985f"
+  },
+  "routine_title_prefix": "30/11 - ",
   "start_date": "2026-11-30",
   "rotation_size": 5,
   "rest_after_consecutive_days": 3,
