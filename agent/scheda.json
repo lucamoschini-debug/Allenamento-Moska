@@ -114,6 +114,12 @@
       "name": "Pushdown Tricipiti Presa Inversa",
       "step_kg": 2.5
     },
+    "875F585F": {
+      "name": "Skullcrusher (Bilanciere)",
+      "step_kg": 2.5,
+      "unit": "bilanciere",
+      "calibrate": true
+    },
     "D5D0354D": {
       "name": "Alzate Laterali (Macchina)",
       "step_kg": 2.5
