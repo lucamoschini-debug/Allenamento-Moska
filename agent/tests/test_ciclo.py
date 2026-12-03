@@ -135,6 +135,22 @@ class TestProgression(unittest.TestCase):
         self.assertIn("— 30 kg (GRADINO +2,5 kg: tutte le serie a 8, riparti da 6 ripetizioni", line(m, "Chest Press"))
         self.assertIn("Routine da aggiornare in Hevy: 1 Upper pesante: Chest Press (Macchina) 30 kg (ora 27,5); 3 Push: Chest Press (Macchina) 30 kg (ora 27,5)", m)
 
+    def test_step_needs_two_sets_at_work_load(self):
+        # carico crescente: una sola serie a 30 -> si consolida 30, niente gradino
+        ws = [done("2026-11-30", 1, [(CHEST, [st(25, 8), st(27.5, 8), st(30, 8)])]), done("2026-12-01", 2)]
+        m = msg(ws, D(2026, 12, 3))
+        self.assertIn("— 30 kg (consolida 30 kg su tutte le serie; ultima volta 30/11", line(m, "Chest Press"))
+        self.assertIn("Chest Press (Macchina) 30 kg (ora 27,5)", m)
+        # due serie al carico di lavoro, entrambe al massimo: gradino
+        ws = [done("2026-11-30", 1, [(CHEST, [st(20, 8), st(24, 8), st(24, 8), st(20, 9)])]), done("2026-12-01", 2)]
+        self.assertIn("— 26,5 kg (GRADINO", line(msg(ws, D(2026, 12, 3)), "Chest Press"))
+
+    def test_single_work_set_routine_is_enough(self):
+        r = json.loads(json.dumps(ROUTINES))
+        r[2]["exercises"][0]["sets"] = ws_(27.5, n=1)
+        ws = [done("2026-11-30", 1, [(CHEST, [st(27.5, 8)])]), done("2026-12-01", 2)]
+        self.assertIn("GRADINO", line(ciclo.build_message(ws, r, SCHEDA, D(2026, 12, 3)), "Chest Press"))
+
     def test_tbar_step_2_5(self):
         ws = [done("2026-11-30", 1, [(TBAR, [st(15, 8), st(17.5, 8), st(17.5, 8)])]), done("2026-12-01", 2)]
         m = ciclo.build_message(ws + [done("2026-12-03", 3), done("2026-12-04", 4), done("2026-12-05", 5)],

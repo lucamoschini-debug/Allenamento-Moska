@@ -6,7 +6,8 @@
 - Rotazione a cicli: 1 -> 5, la prossima seduta è quella dopo l'ultima
   registrata. Riposo se oggi sarebbe il quarto giorno di fila.
 - Doppia progressione per esercizio, sulle sole sedute della scheda nuova
-  non di scarico: tutte le serie di lavoro al massimo del range -> +1 gradino;
+  non di scarico: almeno 2 serie al carico di lavoro, tutte al massimo del
+  range -> +1 gradino; una sola serie al carico di lavoro -> "consolida";
   sotto il minimo (più di metà delle serie) per 2 sedute di fila -> -1 gradino;
   altrimenti stesso carico, +1 ripetizione.
 - Scarico a sedute: dopo 20 sedute pesanti, 5 sedute di scarico; poi il
@@ -307,7 +308,10 @@ def advise(rex, sess, scheda, names, deload):
     def at_load(w2):
         return [x for x in w2 if m._w(x) == work_load(w2)]   # le serie a un altro carico si ignorano
 
-    top = all(x["reps"] >= hi for x in at_load(hist[0][1]))
+    last_sets = at_load(hist[0][1])
+    min_sets = min(2, n)          # una sola serie di lavoro in routine: basta quella
+    top = len(last_sets) >= min_sets and all(x["reps"] >= hi for x in last_sets)
+    single = len(last_sets) < min_sets   # una sola serie al carico di lavoro: si consolida
 
     def below(item):
         _d, w2 = item
@@ -319,6 +323,9 @@ def advise(rex, sess, scheda, names, deload):
         new = base + step
         goal = "GRADINO +%s kg: tutte le serie a %d, riparti da %d ripetizioni" % (m.fmt_num(step), hi, lo)
         out["update"] = new
+    elif single:
+        new = base
+        goal = "consolida %s kg su tutte le serie" % m.fmt_num(base)
     elif len(hist) >= k and all(below(h) for h in hist[:k]):
         new = max(step, base - step)
         goal = "-1 gradino: %d sedute sotto le %d ripetizioni" % (k, lo)
