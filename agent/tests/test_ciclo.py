@@ -151,6 +151,21 @@ class TestProgression(unittest.TestCase):
         ws = [done("2026-11-30", 1, [(CHEST, [st(27.5, 8)])]), done("2026-12-01", 2)]
         self.assertIn("GRADINO", line(ciclo.build_message(ws, r, SCHEDA, D(2026, 12, 3)), "Chest Press"))
 
+    def test_calf_press_and_seated_calf_separate(self):
+        CALF, CPRESS = "062AB91A", "91237BDD"
+        r = json.loads(json.dumps(ROUTINES))
+        r[1]["exercises"].append({"title": "Calf Press (Machine)", "exercise_template_id": CPRESS, "notes": None,
+                                  "sets": [{"type": "normal", "weight_kg": None, "rep_range": {"start": 12, "end": 15}}] * 3})
+        r[4]["exercises"].append({"title": "Seated Calf Raise", "exercise_template_id": CALF, "notes": None, "sets": ws_(10, 3, 15, 20)})
+        ws = [done("2026-12-04", 5, [(CALF, [st(10, 16)] * 3)]),
+              done("2026-12-05", 2, [(CALF, [st(10, 20)] * 3)])]          # seduta della routine 2: non conta
+        m = ciclo.build_message(ws + [done("2026-12-07", 3), done("2026-12-08", 4)], r, SCHEDA, D(2026, 12, 10))
+        self.assertIn("— 10 kg di dischi (stesso carico", line(m, "Calf Raise Seduto"))
+        self.assertIn("ultima volta 04/12", line(m, "Calf Raise Seduto"))
+        m = ciclo.build_message(ws + [done("2026-12-07", 3), done("2026-12-08", 4), done("2026-12-09", 5), done("2026-12-11", 1)],
+                                r, SCHEDA, D(2026, 12, 13))
+        self.assertIn("- Calf Press (Macchina) — 3 serie da 12-15 ripetizioni — da tarare", m)
+
     def test_tbar_step_2_5(self):
         ws = [done("2026-11-30", 1, [(TBAR, [st(15, 8), st(17.5, 8), st(17.5, 8)])]), done("2026-12-01", 2)]
         m = ciclo.build_message(ws + [done("2026-12-03", 3), done("2026-12-04", 4), done("2026-12-05", 5)],

@@ -86,7 +86,15 @@
     "062AB91A": {
       "name": "Calf Raise Seduto",
       "step_kg": 5,
-      "unit": "dischi"
+      "unit": "dischi",
+      "only_routines": [
+        5
+      ]
+    },
+    "91237BDD": {
+      "name": "Calf Press (Macchina)",
+      "step_kg": 10,
+      "calibrate": true
     },
     "D8911FC4": {
       "name": "Dead Bug",

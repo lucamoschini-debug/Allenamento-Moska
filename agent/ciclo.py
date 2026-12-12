@@ -212,11 +212,13 @@ def work_load(ws):
 
 
 def history(tid, sess, scheda):
-    """Sedute valide (non di scarico) con l'esercizio, dalla più recente: [(day, ws)]."""
+    """Sedute valide (non di scarico) con l'esercizio, dalla più recente: [(day, ws)].
+    Con "only_routines" in scheda.json contano solo le sedute di quelle routine."""
     types = set(scheda["progression"]["count_set_types"])
+    only = scheda["exercises"].get(tid, {}).get("only_routines")
     out = []
     for s in reversed(sess):
-        if s["deload"]:
+        if s["deload"] or (only and s["num"] not in only):
             continue
         ws = [x for e in s["w"].get("exercises", []) if e.get("exercise_template_id") == tid
               for x in e.get("sets", []) if x.get("type") in types and x.get("reps")]
