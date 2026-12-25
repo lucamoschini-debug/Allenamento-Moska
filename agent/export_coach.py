@@ -80,6 +80,8 @@ def main(argv):
     except ciclo.SchedaError:
         pass
     dumbbells = set(storico["manubri_totale"]) | {tid for tid, x in new["exercises"].items() if x.get("unit") == "manubri"}
+    barbell_from = {tid: dt.date.fromisoformat(x["barbell_from"])
+                    for tid, x in new["exercises"].items() if x.get("barbell_from")}
     it_title = {}
     for w in workouts:
         for e in w["exercises"]:
@@ -136,7 +138,8 @@ def main(argv):
         dl = new_deload[id(w)] if id(w) in new_deload else old_deload(storico, t.date())
         deload = "scarico" if dl else ""
         for e in w["exercises"]:
-            two = e.get("exercise_template_id") in dumbbells
+            tid = e.get("exercise_template_id")
+            two = tid in dumbbells and t.date() < barbell_from.get(tid, dt.date.max)
             for j, st in enumerate(e["sets"], 1):
                 r += 1
                 kg = st.get("weight_kg")

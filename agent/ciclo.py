@@ -213,32 +213,40 @@ def work_load(ws):
 
 def history(tid, sess, scheda):
     """Sedute valide (non di scarico) con l'esercizio, dalla più recente: [(day, ws)].
-    Con "only_routines" in scheda.json contano solo le sedute di quelle routine."""
+    Con "only_routines" in scheda.json contano solo le sedute di quelle routine;
+    con "history_ids" valgono anche le sedute fatte sotto altri codici Hevy
+    (stesso esercizio con un altro attrezzo, stesso carico totale)."""
     types = set(scheda["progression"]["count_set_types"])
-    only = scheda["exercises"].get(tid, {}).get("only_routines")
+    cfg = scheda["exercises"].get(tid, {})
+    only = cfg.get("only_routines")
+    tids = {tid} | set(cfg.get("history_ids", []))
     out = []
     for s in reversed(sess):
         if s["deload"] or (only and s["num"] not in only):
             continue
-        ws = [x for e in s["w"].get("exercises", []) if e.get("exercise_template_id") == tid
+        ws = [x for e in s["w"].get("exercises", []) if e.get("exercise_template_id") in tids
               for x in e.get("sets", []) if x.get("type") in types and x.get("reps")]
         if ws:
             out.append((s["day"], ws))
     return out
 
 
-def deload_load(load, step, scheda):
-    """-15/20%: il gradino più alto tra -20% e -15%, altrimenti il più vicino a -17,5%."""
+def deload_load(load, step, scheda, min_load=0):
+    """-15/20%: il gradino più alto tra -20% e -15%, altrimenti il più vicino a -17,5%.
+    Mai sotto min_load (macchina scarica)."""
     d = scheda["deload"]
     lo, hi = load * d["min_factor"], load * d["max_factor"]
     k = int(hi / step + 1e-9)
     if k * step >= lo - 1e-9 and k > 0:
-        return k * step
-    return max(step, m.round_step(load * (d["min_factor"] + d["max_factor"]) / 2, step))
+        return max(min_load, k * step)
+    return max(min_load, step, m.round_step(load * (d["min_factor"] + d["max_factor"]) / 2, step))
 
 
-def fmt_load(load, unit):
+def fmt_load(load, unit, base_kg=0):
     t = m.fmt_num(load) + " kg"
+    if unit == "macchina e dischi":
+        plates = " + %s di dischi" % m.fmt_num(load - base_kg) if load > base_kg else " scarica"
+        return "%s (macchina %s%s)" % (t, m.fmt_num(base_kg), plates)
     if unit == "manubri":
         return "%s totali (%s per mano)" % (t, m.fmt_num(load / 2))
     if unit == "dischi":
@@ -281,29 +289,31 @@ def advise(rex, sess, scheda, names, deload):
         out["no_step"] = True
     step = cfg.get("step_kg", scheda["default_step_kg"])
     unit = cfg.get("unit")
+    base_kg = cfg.get("base_kg", 0)          # peso della macchina scarica, compreso nel carico
     rloads = [m._w(x) for x in work if x.get("weight_kg")]
     rload = Counter(rloads).most_common(1)[0][0] if rloads else None
     out["rload"] = rload
     hist = history(tid, sess, scheda)
-    head = "- %s — %d serie da %d-%d ripetizioni — " % (name, n, lo, hi)
+    per_leg = " (%d per gamba)" % (n // 2) if cfg.get("per_leg") else ""
+    head = "- %s — %d serie%s da %d-%d ripetizioni — " % (name, n, per_leg, lo, hi)
     last = "; " + _last_txt(*hist[0]) if hist else ""
 
     if not hist and (rload is None or cfg.get("calibrate")):
-        hint = " (in routine %s)" % fmt_load(rload, unit) if rload else ""
+        hint = " (in routine %s)" % fmt_load(rload, unit, base_kg) if rload else ""
         rpe = "RPE 6" if deload else "RPE 8"
         out["line"] = head + "da tarare: scegli il carico con %s%s; il carico usato diventa la base" % (rpe, hint)
         return out
     base = work_load(hist[0][1]) if hist else rload
 
     if deload:
-        new = deload_load(base, step, scheda)
+        new = deload_load(base, step, scheda, base_kg)
         pct = round((1 - new / base) * 100) if base else 0
         out["line"] = head + "%s (SCARICO: -%d%% da %s, RPE 6, niente cedimento%s)" % (
-            fmt_load(new, unit), pct, m.fmt_num(base) + " kg", last)
+            fmt_load(new, unit, base_kg), pct, m.fmt_num(base) + " kg", last)
         return out
 
     if not hist:
-        out["line"] = head + "%s (carico della routine, prima seduta)" % fmt_load(base, unit)
+        out["line"] = head + "%s (carico della routine, prima seduta)" % fmt_load(base, unit, base_kg)
         out["load"] = base
         return out
 
@@ -329,13 +339,13 @@ def advise(rex, sess, scheda, names, deload):
         new = base
         goal = "consolida %s kg su tutte le serie" % m.fmt_num(base)
     elif len(hist) >= k and all(below(h) for h in hist[:k]):
-        new = max(step, base - step)
+        new = max(step, base_kg, base - step)
         goal = "-1 gradino: %d sedute sotto le %d ripetizioni" % (k, lo)
         out["update"] = new
     else:
         new = base
         goal = "stesso carico, obiettivo +1 ripetizione (fino a %d)" % hi
-    out["line"] = head + "%s (%s%s)" % (fmt_load(new, unit), goal, last)
+    out["line"] = head + "%s (%s%s)" % (fmt_load(new, unit, base_kg), goal, last)
     out["load"] = new
     return out
 

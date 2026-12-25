@@ -166,6 +166,45 @@ class TestProgression(unittest.TestCase):
                                 r, SCHEDA, D(2026, 12, 13))
         self.assertIn("- Calf Press (Macchina) — 3 serie da 12-15 ripetizioni — da tarare", m)
 
+    def lower_b(self, *exercises):
+        """Routine con una Lower B fatta degli esercizi dati: (titolo, codice, serie)."""
+        r = json.loads(json.dumps(ROUTINES))
+        r[4]["exercises"] = [{"title": n, "exercise_template_id": tid, "sets": sets, "notes": None}
+                             for n, tid, sets in exercises]
+        return r
+
+    def test_barbell_deadlift_continues_dumbbell_history(self):
+        RDL_DB, RDL_BB = "72CFFAD5", "2B4B7310"
+        r = self.lower_b(("Romanian Deadlift (Barbell)", RDL_BB, ws_(27.5)))
+        cycle = [done("2026-12-27", 1), done("2026-12-28", 2), done("2026-12-30", 3), done("2026-12-31", 4)]
+        ws = [done("2026-12-25", 5, [(RDL_DB, [st(20, 8), st(25, 8), st(25, 12)])])]     # segnata sotto i manubri
+        m = ciclo.build_message(ws + cycle, r, SCHEDA, D(2027, 1, 2))
+        self.assertIn("— 27,5 kg (barra compresa) (GRADINO +2,5 kg", line(m, "Stacco da Terra Rumeno (Bilanciere)"))
+        self.assertIn("ultima volta 25/12", line(m, "Stacco da Terra Rumeno (Bilanciere)"))
+        self.assertIn("Routine da aggiornare in Hevy: nessuna", m)
+        # la seduta sotto il codice nuovo, più recente, diventa la base
+        ws += cycle + [done("2027-01-02", 5, [(RDL_BB, [st(27.5, 7)] * 3)])]
+        ws += [done("2027-01-04", 1), done("2027-01-05", 2), done("2027-01-07", 3), done("2027-01-08", 4)]
+        self.assertIn("— 27,5 kg (barra compresa) (stesso carico", line(
+            ciclo.build_message(ws, r, SCHEDA, D(2027, 1, 10)), "Stacco da Terra Rumeno (Bilanciere)"))
+
+    def test_single_leg_press_calibrated_then_step_10(self):
+        SLP = "3FD83744"
+        sets = [{"type": "normal", "weight_kg": None, "rep_range": {"start": 10, "end": 15}}] * 4
+        r = self.lower_b(("Single Leg Press (Machine)", SLP, sets))
+        before = [done("2026-12-04", 4)]
+        self.assertIn("- Single Leg Press (Macchina) — 4 serie (2 per gamba) da 10-15 ripetizioni — da tarare: "
+                      "scegli il carico con RPE 8", ciclo.build_message(before, r, SCHEDA, D(2026, 12, 6)))
+        ws = before + [done("2026-12-06", 5, [(SLP, [st(30, 15)] * 4)]), done("2026-12-08", 1), done("2026-12-09", 2),
+                       done("2026-12-11", 3), done("2026-12-12", 4)]
+        self.assertIn("— 40 kg (GRADINO +10 kg", line(ciclo.build_message(ws, r, SCHEDA, D(2026, 12, 14)), "Single Leg Press"))
+
+    def test_hip_thrust_includes_empty_machine(self):
+        ws = [done("2026-12-04", 5, [(HIP, [st(45, 8)] * 3)]), done("2026-12-06", 1), done("2026-12-07", 2),
+              done("2026-12-09", 3), done("2026-12-10", 4)]
+        self.assertIn("— 50 kg (macchina 35 + 15 di dischi) (GRADINO +5 kg", line(msg(ws, D(2026, 12, 12)), "Hip Thrust"))
+        self.assertEqual(ciclo.fmt_load(35, "macchina e dischi", 35), "35 kg (macchina 35 scarica)")
+
     def test_tbar_step_2_5(self):
         ws = [done("2026-11-30", 1, [(TBAR, [st(15, 8), st(17.5, 8), st(17.5, 8)])]), done("2026-12-01", 2)]
         m = ciclo.build_message(ws + [done("2026-12-03", 3), done("2026-12-04", 4), done("2026-12-05", 5)],
@@ -235,6 +274,12 @@ class TestDeload(unittest.TestCase):
         self.assertEqual(ciclo.deload_load(18, 2, SCHEDA), 14)         # nessun gradino tra 14,4 e 15,3: il più vicino a 14,85
         self.assertEqual(ciclo.deload_load(70, 5, SCHEDA), 60)         # nessun gradino tra 56 e 59,5: il più vicino a 57,75
         self.assertEqual(ciclo.deload_load(40, 2.5, SCHEDA), 32.5)
+
+    def test_hip_thrust_deload_never_below_empty_machine(self):
+        self.assertEqual(ciclo.deload_load(50, 5, SCHEDA, 35), 40)
+        self.assertEqual(ciclo.deload_load(40, 5, SCHEDA, 35), 35)
+        self.assertEqual(ciclo.deload_load(35, 5, SCHEDA, 35), 35)     # senza limite sarebbe 30
+        self.assertEqual(ciclo.deload_load(35, 5, SCHEDA), 30)
 
     def heavy_block(self, n, start=D(2026, 11, 30), extra=()):
         """n sedute pesanti con lo schema 3-1-2-1 (lun-mar, gio-sab)."""

@@ -157,12 +157,28 @@
     "68CE0B9B": {
       "name": "Hip Thrust (macchina)",
       "step_kg": 5,
-      "unit": "dischi"
+      "unit": "macchina e dischi",
+      "base_kg": 35
+    },
+    "2B4B7310": {
+      "name": "Stacco da Terra Rumeno (Bilanciere)",
+      "step_kg": 2.5,
+      "unit": "bilanciere",
+      "history_ids": [
+        "72CFFAD5"
+      ]
     },
     "72CFFAD5": {
       "name": "Stacco da Terra Rumeno (Manubrio)",
       "step_kg": 2,
-      "unit": "manubri"
+      "unit": "manubri",
+      "barbell_from": "2026-12-25"
+    },
+    "3FD83744": {
+      "name": "Single Leg Press (Macchina)",
+      "step_kg": 10,
+      "calibrate": true,
+      "per_leg": true
     },
     "B8127AD1": {
       "name": "Leg Curl Sdraiato (Macchina)",
