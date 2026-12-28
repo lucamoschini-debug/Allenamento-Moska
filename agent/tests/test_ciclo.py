@@ -213,6 +213,10 @@ class TestProgression(unittest.TestCase):
         ws = before + [done("2026-12-06", 5, [(SLP, [st(30, 15)] * 4)]), done("2026-12-08", 1), done("2026-12-09", 2),
                        done("2026-12-11", 3), done("2026-12-12", 4)]
         self.assertIn("— 40 kg (GRADINO +10 kg", line(ciclo.build_message(ws, r, SCHEDA, D(2026, 12, 14)), "Single Leg Press"))
+        # 2 righe al carico più alto sono una serie per gamba: non bastano, si consolida
+        ws[1] = done("2026-12-06", 5, [(SLP, [st(30, 15), st(30, 15), st(40, 15), st(40, 15)])])
+        self.assertIn("— 40 kg (consolida 40 kg su tutte le serie", line(
+            ciclo.build_message(ws, r, SCHEDA, D(2026, 12, 14)), "Single Leg Press"))
 
     def test_hip_thrust_includes_empty_machine(self):
         ws = [done("2026-12-04", 5, [(HIP, [st(45, 8)] * 3)]), done("2026-12-06", 1), done("2026-12-07", 2),

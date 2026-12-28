@@ -330,9 +330,10 @@ def advise(rex, sess, scheda, names, deload):
         return [x for x in w2 if m._w(x) == work_load(w2)]   # le serie a un altro carico si ignorano
 
     last_sets = at_load(hist[0][1])
-    min_sets = min(2, n)          # una sola serie di lavoro in routine: basta quella
+    # 2 serie (per gamba: 2 a gamba, cioè 4 righe); con meno serie in routine bastano quelle
+    min_sets = min(4 if cfg.get("per_leg") else 2, n)
     top = len(last_sets) >= min_sets and all(x["reps"] >= hi for x in last_sets)
-    single = len(last_sets) < min_sets   # una sola serie al carico di lavoro: si consolida
+    single = len(last_sets) < min_sets   # troppo poche serie al carico di lavoro: si consolida
 
     def below(item):
         _d, w2 = item
