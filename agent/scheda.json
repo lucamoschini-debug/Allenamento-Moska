@@ -13,6 +13,18 @@
   "routine_title_prefix": "30/11 - ",
   "start_date": "2026-11-30",
   "rotation_size": 5,
+  "order_help": "Cambi d'ordine chiesti da Luca in chat: dal giorno indicato si fanno le routine nell'ordine scritto, saltando quelle già fatte da quel giorno; finite quelle, torna l'ordine 1-5.",
+  "order_overrides": [
+    {
+      "from": "2026-12-28",
+      "order": [
+        3,
+        2,
+        4,
+        5
+      ]
+    }
+  ],
   "rest_after_consecutive_days": 3,
   "walk_after_routine": 5,
   "walk_line": "Camminata in salita 40-60 minuti (non registrarla in Hevy).",

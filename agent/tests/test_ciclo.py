@@ -15,6 +15,7 @@ import morning  # noqa: E402
 
 D = dt.date
 SCHEDA = morning.load_scheda()
+SCHEDA["order_overrides"], SCHEDA["deload"]["commands"] = [], []   # richieste vere di Luca: fuori dai test
 FOLDER = 4119706
 
 CHEST, TRAZ, TBAR, CURL, CORE = "7EB3F7C3", "72880C57", "08A2974E", "37FCC2BB", "D8911FC4"
@@ -102,6 +103,20 @@ class TestRotation(unittest.TestCase):
         for r in moved:
             r["folder_id"] = None
         self.assertEqual(sorted(ciclo.folder_routines(moved, SCHEDA)), [1, 2, 3, 4, 5])
+
+    def test_order_override_then_back_to_normal(self):
+        # Push al posto della Lower A: poi 2, 4, 5 e il ciclo nuovo riparte dalla 1
+        sch = json.loads(json.dumps(SCHEDA))
+        sch["order_overrides"] = [{"from": "2026-12-10", "order": [3, 2, 4, 5]}]
+        ws = [done("2026-12-09", 1)]
+        for day, num in (("2026-12-10", 3), ("2026-12-12", 2), ("2026-12-14", 4), ("2026-12-16", 5), ("2026-12-18", 1), ("2026-12-20", 2)):
+            today = D.fromisoformat(day)
+            m = ciclo.build_message(ws, ROUTINES, sch, today)
+            self.assertIn("(seduta %d di 5)" % num, m, day)
+            ws.append(done(day, num))
+        # prima del giorno indicato vale l'ordine normale
+        self.assertIn("(seduta 2 di 5)", ciclo.build_message(ws[:1], ROUTINES, dict(sch, order_overrides=[
+            {"from": "2026-12-20", "order": [3, 2, 4, 5]}]), D(2026, 12, 11)))
 
     def test_title_fallback_and_ignored_workouts(self):
         w = done("2026-11-30", 1)

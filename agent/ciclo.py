@@ -145,7 +145,16 @@ class DeloadPlan:
         raise ValueError(cmd)
 
 
-def next_session_num(sess, scheda):
+def next_session_num(sess, scheda, today):
+    """Numero della prossima routine: quella dopo l'ultima registrata, oppure la prima
+    non ancora fatta dell'ultimo cambio d'ordine in corso (order_overrides)."""
+    active = [o for o in scheda.get("order_overrides", []) if dt.date.fromisoformat(o["from"]) <= today]
+    if active:
+        o = max(active, key=lambda x: x["from"])
+        done = {s["num"] for s in sess if s["day"] >= dt.date.fromisoformat(o["from"])}
+        left = [n for n in o["order"] if n not in done]
+        if left:
+            return left[0]
     return sess[-1]["num"] % scheda["rotation_size"] + 1 if sess else 1
 
 
@@ -394,7 +403,7 @@ def build_message(workouts, routines, scheda, today, events=None):
     for _d, cmd in pending:               # comandi dopo l'ultima seduta: valgono dal giorno dopo
         if _d < today:
             plan.command(cmd)
-    num = next_session_num(sess, scheda)
+    num = next_session_num(sess, scheda, today)
     deload = plan.next_is_deload()
     names = italian_names(workouts)
     date_txt = "%s %s" % (m.WEEKDAYS[today.weekday()], today.strftime("%d/%m/%Y"))
