@@ -376,7 +376,7 @@ class TestFormatted(unittest.TestCase):
     def test_training_day(self):
         ws = [done("2026-11-30", 1, [(CHEST, [st(27.5, 8)] * 3)]), done("2026-12-01", 2)]
         h = self.html(ws, D(2026, 12, 3))
-        self.assertTrue(h.startswith("<b>Giovedì 03/12 · 3 Push</b>\nSeduta 3 di 5\n\n<b>1. Chest Press (Macchina)</b>\n"
+        self.assertTrue(h.startswith("Buongiorno Luca\n\n<b>Giovedì 03/12 · 3 Push</b>\nSeduta 3 di 5\n\n<b>1. Chest Press (Macchina)</b>\n"
                                      "3 × 6-8 · <b>30 kg</b>\n⬆️ GRADINO +2,5 kg: riparti da 6 ripetizioni\n"
                                      "<i>30/11: 3x8 a 27,5 kg</i>\n\n🏃 Cardio leggero"))
         self.assertIn("✏️ <b>Da aggiornare in Hevy:</b>\n<u>1 Upper pesante</u>\n• Chest Press (Macchina) 30 kg (ora 27,5)", h)
@@ -387,6 +387,7 @@ class TestFormatted(unittest.TestCase):
         h = self.html(ws, D(2026, 12, 4))
         self.assertIn("<b>Venerdì 04/12 · Riposo</b>\n3 giorni di allenamento di fila\n\nProssima seduta: <b>4 Pull</b> (seduta 4 di 5)", h)
         self.assertIn("🏊 Piscina", h)
+        self.assertTrue(h.startswith("Buongiorno Luca\n\n"))
         self.assertIn("· Allenamento già registrato</b>\n30/11 - 1 Upper pesante", self.html([done("2026-11-30", 1, hour=5)], D(2026, 11, 30)))
         sch = json.loads(json.dumps(SCHEDA))
         sch["deload"]["commands"] = [["2026-12-02", "anticipa"]]

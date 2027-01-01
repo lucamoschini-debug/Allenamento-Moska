@@ -567,4 +567,4 @@ def compose(workouts, routines, scheda, today, events=None):
         blocks.append("\n".join("%s %s" % (i, esc(n)) for i, n in notes))
     out += footer
     blocks.append("\n".join(foot_html))
-    return "\n".join(out), "\n\n".join(blocks)
+    return "\n".join(out), "\n\n".join(["Buongiorno Luca"] + blocks)
