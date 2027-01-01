@@ -5,6 +5,9 @@ import json
 import os
 import sys
 import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
@@ -74,6 +77,44 @@ class TestErrors(unittest.TestCase):
             rc, _, err = self.run_main([])
         self.assertEqual(rc, 1)
         self.assertIn("anche l'avviso su Telegram non è partito", err)
+
+
+class TestSend(unittest.TestCase):
+    ENV = {"TELEGRAM_BOT_TOKEN": "123:SEGRETO", "TELEGRAM_CHAT_ID": "42"}
+
+    def send(self, answers):
+        """Invio formattato con le risposte date da Telegram; restituisce (esito, campi inviati, stderr)."""
+        sent, err = [], io.StringIO()
+
+        def urlopen(req, timeout):
+            sent.append(dict(urllib.parse.parse_qsl(req.data.decode("utf-8"))))
+            code = answers[len(sent) - 1]
+            if code != 200:
+                raise urllib.error.HTTPError(req.full_url, code, "x", {}, None)
+            return io.BytesIO(b'{"ok": true, "result": {"message_id": 7}}')
+        with mock.patch.dict(os.environ, self.ENV), mock.patch.object(urllib.request, "urlopen", urlopen), redirect_stderr(err):
+            try:
+                res = morning.telegram_send("testo", "<b>testo</b>")
+            except morning.FetchError as e:
+                res = str(e)
+        return res, sent, err.getvalue()
+
+    def test_formatted(self):
+        res, sent, _ = self.send([200])
+        self.assertEqual(res, 7)
+        self.assertEqual([(s["text"], s.get("parse_mode"), s["chat_id"]) for s in sent], [("<b>testo</b>", "HTML", "42")])
+
+    def test_falls_back_to_plain_text_when_format_is_rejected(self):
+        res, sent, err = self.send([400, 200])
+        self.assertEqual(res, 7)
+        self.assertEqual([(s["text"], s.get("parse_mode")) for s in sent], [("<b>testo</b>", "HTML"), ("testo", None)])
+        self.assertIn("invio in testo semplice", err)
+
+    def test_other_errors_are_reported_without_resending(self):
+        res, sent, err = self.send([401])
+        self.assertEqual(res, "Telegram ha risposto HTTP 401")
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn("SEGRETO", res + err)
 
 
 class TestArchive(unittest.TestCase):

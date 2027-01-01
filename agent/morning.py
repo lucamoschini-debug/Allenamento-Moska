@@ -13,9 +13,11 @@ Uso:
 
 import argparse
 import datetime as dt
+import html
 import json
 import math
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -123,25 +125,37 @@ def fetch_routines():
     return routines
 
 
-def telegram_send(text):
+class FormatRejected(FetchError):
+    """Telegram ha rifiutato il messaggio (HTTP 400), di solito per la formattazione."""
+
+
+def telegram_send(text, html=None):
+    """Invia il messaggio, formattato se c'è html. Se Telegram rifiuta la formattazione
+    rimanda lo stesso messaggio in testo semplice."""
+    if html:
+        try:
+            return _telegram_post({"text": html, "parse_mode": "HTML"})
+        except FormatRejected:
+            print("AVVISO: formattazione rifiutata da Telegram, invio in testo semplice.", file=sys.stderr)
+    return _telegram_post({"text": text})
+
+
+def _telegram_post(fields):
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
     if not token or not chat_id:
         raise FetchError("TELEGRAM_BOT_TOKEN o TELEGRAM_CHAT_ID mancanti nell'ambiente")
     url = "https://%s/bot%s/sendMessage" % (TELEGRAM_HOST, token)
     _check_host(url)
-    body = urllib.parse.urlencode({
-        "chat_id": chat_id,
-        "text": text,
-        "disable_web_page_preview": "true",
-    }).encode("utf-8")
+    body = urllib.parse.urlencode(dict(
+        fields, chat_id=chat_id, disable_web_page_preview="true")).encode("utf-8")
     req = urllib.request.Request(url, data=body, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         # Mai riportare l'URL: contiene il token.
-        raise FetchError("Telegram ha risposto HTTP %s" % e.code)
+        raise (FormatRejected if e.code == 400 else FetchError)("Telegram ha risposto HTTP %s" % e.code)
     except urllib.error.URLError as e:
         raise FetchError("Telegram non raggiungibile: %s" % str(e.reason).replace(token, "***"))
     if not data.get("ok"):
@@ -194,15 +208,23 @@ def load_scheda(path=SCHEDA_PATH):
         return json.load(f)
 
 
+def _visible(html_text):
+    """Il messaggio formattato come si legge, senza i tag."""
+    return html.unescape(re.sub(r"<[^>]+>", "", html_text))
+
+
 def _deliver(msg, args):
+    """msg = (testo semplice, testo formattato)."""
+    text, rich = msg
     if args.prova:
-        msg = "[PROVA] " + msg
+        text, rich = "[PROVA] " + text, "<b>[PROVA]</b> " + rich
+    shown = text if args.testo else _visible(rich)
     if args.dry_run:
-        print(msg)
-        print("\n[dry run: %d caratteri, non inviato]" % len(msg))
+        print(shown)
+        print("\n[dry run: %d caratteri, non inviato]" % len(shown))
         return 0
-    message_id = telegram_send(msg)
-    print("OK: messaggio inviato (%d caratteri, message_id %s)" % (len(msg), message_id))
+    message_id = telegram_send(text, None if args.testo else rich)
+    print("OK: messaggio inviato (%d caratteri, message_id %s)" % (len(shown), message_id))
     return 0
 
 
@@ -237,7 +259,7 @@ def build(args):
         workouts, routines = fixture["workouts"], fixture["routines"]
     else:
         workouts, routines = fetch_workouts(), fetch_routines()
-    return ciclo.build_message(workouts, routines, scheda, today)
+    return ciclo.compose(workouts, routines, scheda, today)
 
 
 def main(argv=None):
@@ -246,6 +268,7 @@ def main(argv=None):
     ap.add_argument("--fixture", help="file JSON con allenamenti e routine di prova (al posto di Hevy)")
     ap.add_argument("--today", help="data di riferimento AAAA-MM-GG (default: oggi, Europe/Rome)")
     ap.add_argument("--prova", action="store_true", help="aggiunge [PROVA] all'inizio del messaggio")
+    ap.add_argument("--testo", action="store_true", help="testo semplice, senza formattazione")
     args = ap.parse_args(argv)
 
     try:

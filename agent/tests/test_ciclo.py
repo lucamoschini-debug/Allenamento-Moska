@@ -3,6 +3,7 @@ import datetime as dt
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -358,6 +359,54 @@ class TestRangeChange(unittest.TestCase):
                 self.assertRegex(rng, r"^\d+-\d+$")
 
 
+class TestFormatted(unittest.TestCase):
+    """Versione formattata (HTML di Telegram) dello stesso messaggio."""
+    def html(self, ws, today, routines=ROUTINES, scheda=SCHEDA):
+        h = ciclo.compose(ws, routines, scheda, today)[1]
+        stack = []                                  # Telegram rifiuta tag non previsti o non chiusi
+        for close, tag in re.findall(r"<(/?)([^>]*)>", h):
+            self.assertIn(tag, ("b", "i", "u"))
+            if close:
+                self.assertEqual(stack.pop(), tag)
+            else:
+                stack.append(tag)
+        self.assertEqual(stack, [])
+        return h
+
+    def test_training_day(self):
+        ws = [done("2026-11-30", 1, [(CHEST, [st(27.5, 8)] * 3)]), done("2026-12-01", 2)]
+        h = self.html(ws, D(2026, 12, 3))
+        self.assertTrue(h.startswith("<b>Giovedì 03/12 · 3 Push</b>\nSeduta 3 di 5\n\n<b>1. Chest Press (Macchina)</b>\n"
+                                     "3 × 6-8 · <b>30 kg</b>\n⬆️ GRADINO +2,5 kg: riparti da 6 ripetizioni\n"
+                                     "<i>30/11: 3x8 a 27,5 kg</i>\n\n🏃 Cardio leggero"))
+        self.assertIn("✏️ <b>Da aggiornare in Hevy:</b>\n<u>1 Upper pesante</u>\n• Chest Press (Macchina) 30 kg (ora 27,5)", h)
+        self.assertTrue(h.endswith("📅 <b>Scarico:</b> tra 18 sedute (previsto 28/12)"))
+
+    def test_every_kind_of_day(self):
+        ws = [done("2026-12-01", 1), done("2026-12-02", 2), done("2026-12-03", 3)]
+        h = self.html(ws, D(2026, 12, 4))
+        self.assertIn("<b>Venerdì 04/12 · Riposo</b>\n3 giorni di allenamento di fila\n\nProssima seduta: <b>4 Pull</b> (seduta 4 di 5)", h)
+        self.assertIn("🏊 Piscina", h)
+        self.assertIn("· Allenamento già registrato</b>\n30/11 - 1 Upper pesante", self.html([done("2026-11-30", 1, hour=5)], D(2026, 11, 30)))
+        sch = json.loads(json.dumps(SCHEDA))
+        sch["deload"]["commands"] = [["2026-12-02", "anticipa"]]
+        h = self.html([done("2026-12-01", 1)], D(2026, 12, 3), scheda=sch)
+        self.assertIn("· 2 Lower A</b>\n🟦 <b>SCARICO 1/5</b> · seduta 2 di 5 · quadricipiti", h)
+        self.assertIn("🟦 SCARICO -14% da 70 kg: RPE 6, niente cedimento", h)
+
+    def test_same_exercises_and_loads_as_plain_text(self):
+        ws = [done("2026-11-30", 1, [(CHEST, [st(25, 8), st(30, 8)]), (TBAR, [st(17.5, 7)] * 3), (CURL, [st(18, 12)] * 2)])]
+        for day in (1, 3):
+            text, h = ciclo.compose(ws, ROUTINES, SCHEDA, D(2026, 12, day))
+            plain = [l.split(" — ")[0][2:] for l in text.splitlines() if l.startswith("- ") and " — " in l]
+            self.assertEqual(re.findall(r"<b>\d+\. (.*?)</b>", h), plain)
+
+    def test_special_characters_escaped(self):
+        r = json.loads(json.dumps(ROUTINES))
+        r[0]["title"] = "30/11 - 1 Upper <pesante> & co"
+        self.assertIn("1 Upper &lt;pesante&gt; &amp; co</b>", self.html([], D(2026, 11, 30), routines=r))
+
+
 class TestReminders(unittest.TestCase):
     def test_cardio_after_1_3_4_only(self):
         ws, day = [], D(2026, 11, 30)
@@ -497,21 +546,27 @@ class TestCommands(unittest.TestCase):
 
 
 class TestMain(unittest.TestCase):
-    def run_main(self, data, today="2026-11-30"):
+    def run_main(self, data, today="2026-11-30", extra=()):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "f.json")
             with open(p, "w", encoding="utf-8") as f:
                 json.dump(data, f)
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                rc = morning.main(["--dry-run", "--fixture", p, "--today", today])
+                rc = morning.main(["--dry-run", "--fixture", p, "--today", today, *extra])
         return rc, out.getvalue(), err.getvalue()
 
     def test_end_to_end_and_length(self):
         rc, out, _ = self.run_main({"workouts": [], "routines": ROUTINES})
         self.assertEqual(rc, 0)
-        self.assertIn("Oggi: 1 Upper pesante", out)
+        self.assertIn("Lunedì 30/11 · 1 Upper pesante", out)
+        self.assertNotIn("<b>", out)
         self.assertLess(len(out), 3500)
+
+    def test_plain_text_option(self):
+        rc, out, _ = self.run_main({"workouts": [], "routines": ROUTINES}, extra=["--testo"])
+        self.assertEqual(rc, 0)
+        self.assertIn("Oggi: 1 Upper pesante (seduta 1 di 5)", out)
 
     def test_missing_routine_is_an_error(self):
         rc, out, err = self.run_main({"workouts": [], "routines": ROUTINES[:4]})

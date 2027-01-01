@@ -18,6 +18,7 @@ Nessun calcolo con modelli linguistici: solo regole. Hevy si legge in GET
 tramite morning.py.
 """
 import datetime as dt
+import html
 import re
 from collections import Counter
 
@@ -293,8 +294,23 @@ def _last_txt(day, ws):
     return "ultima volta %s: %dx%s a %s kg" % (day.strftime("%d/%m"), len(ws), r, l)
 
 
+def _bold_load(load, unit, base_kg=0):
+    """Come fmt_load, con i kg in grassetto: "<b>55 kg</b> (macchina 35 + 20 di dischi)"."""
+    kg = m.fmt_num(load) + " kg"
+    return "<b>%s</b>%s" % (kg, html.escape(fmt_load(load, unit, base_kg)[len(kg):], quote=False))
+
+
+def _card(sets, load, icon, goal, last=None):
+    """Blocco formattato di un esercizio, sotto il nome: serie e carico, cosa fare, ultima volta."""
+    rows = ["%s · %s" % (sets, load), "%s %s" % (icon, html.escape(goal, quote=False))]
+    if last:
+        rows.append("<i>%s</i>" % _last_txt(*last).replace("ultima volta ", "", 1))
+    return "\n".join(rows)
+
+
 def advise(rex, sess, scheda, names, deload):
-    """Riga di un esercizio della routine e, se serve, l'aggiornamento della routine."""
+    """Riga di un esercizio della routine (line: testo semplice, html: formattato) e, se
+    serve, l'aggiornamento della routine."""
     tid = rex.get("exercise_template_id")
     cfg = scheda["exercises"].get(tid, {})
     name = cfg.get("name") or names.get(tid) or rex.get("title")
@@ -307,6 +323,7 @@ def advise(rex, sess, scheda, names, deload):
         reps = [x.get("reps") for x in work if x.get("reps")]
         r = ("%d" % reps[0] if len(set(reps)) == 1 else "/".join(map(str, reps))) if reps else "?"
         out["line"] = "- %s — %d serie da %s ripetizioni (niente progressione)" % (name, n, r)
+        out["html"] = "%d × %s · nessuna progressione" % (n, r)
         return out
 
     lo, hi = int(rr["start"]), int(rr["end"])
@@ -330,11 +347,13 @@ def advise(rex, sess, scheda, names, deload):
     per_leg = " (%d per gamba)" % (n // 2) if cfg.get("per_leg") else ""
     head = "- %s — %d serie%s da %d-%d ripetizioni — " % (name, n, per_leg, lo, hi)
     last = "; " + _last_txt(*done[0]) if done else ""
+    sets, prev = "%d × %s%s" % (n, rng, per_leg), done[0] if done else None
 
     if not hist and (rload is None or (cfg.get("calibrate") and not done)):
         hint = " (in routine %s)" % fmt_load(rload, unit, base_kg) if rload else ""
         rpe = "RPE 6" if deload else "RPE 8"
         out["line"] = head + "da tarare: scegli il carico con %s%s; il carico usato diventa la base" % (rpe, hint)
+        out["html"] = _card(sets, "<b>da tarare</b>", "🎯", "Scegli il carico con %s%s: diventa la base" % (rpe, hint), prev)
         return out
     base = work_load(hist[0][1]) if hist else rload
 
@@ -343,6 +362,8 @@ def advise(rex, sess, scheda, names, deload):
         pct = round((1 - new / base) * 100) if base else 0
         out["line"] = head + "%s (SCARICO: -%d%% da %s, RPE 6, niente cedimento%s)" % (
             fmt_load(new, unit, base_kg), pct, m.fmt_num(base) + " kg", last)
+        out["html"] = _card(sets, _bold_load(new, unit, base_kg), "🟦",
+                            "SCARICO -%d%% da %s kg: RPE 6, niente cedimento" % (pct, m.fmt_num(base)), prev)
         return out
 
     if not hist:
@@ -352,6 +373,7 @@ def advise(rex, sess, scheda, names, deload):
             why = ("range nuovo, prima %s: si parte dal carico della routine" % before if before
                    else "si riparte dal carico della routine")
         out["line"] = head + "%s (%s%s)" % (fmt_load(base, unit, base_kg), why, last)
+        out["html"] = _card(sets, _bold_load(base, unit, base_kg), "🆕", why[0].upper() + why[1:], prev)
         out["load"] = base
         return out
 
@@ -373,18 +395,23 @@ def advise(rex, sess, scheda, names, deload):
     if top:
         new = base + step
         goal = "GRADINO +%s kg: tutte le serie a %d, riparti da %d ripetizioni" % (m.fmt_num(step), hi, lo)
+        icon, short = "⬆️", "GRADINO +%s kg: riparti da %d ripetizioni" % (m.fmt_num(step), lo)
         out["update"] = new
     elif single:
         new = base
         goal = "consolida %s kg su tutte le serie" % m.fmt_num(base)
+        icon, short = "🔁", "Consolida %s kg su tutte le serie" % m.fmt_num(base)
     elif len(hist) >= k and all(below(h) for h in hist[:k]):
         new = max(step, base_kg, base - step)
         goal = "-1 gradino: %d sedute sotto le %d ripetizioni" % (k, lo)
+        icon, short = "⬇️", goal
         out["update"] = new
     else:
         new = base
         goal = "stesso carico, obiettivo +1 ripetizione (fino a %d)" % hi
+        icon, short = "➡️", "Stesso carico, +1 ripetizione (fino a %d)" % hi
     out["line"] = head + "%s (%s%s)" % (fmt_load(new, unit, base_kg), goal, last)
+    out["html"] = _card(sets, _bold_load(new, unit, base_kg), icon, short, prev)
     out["load"] = new
     return out
 
@@ -407,8 +434,8 @@ def scheda_events(scheda):
 
 
 def routine_updates(by_num, sess, scheda, names):
-    """Per ogni routine, gli esercizi il cui carico da usare (ultimo carico di lavoro
-    valido, o il gradino nuovo) è diverso dal carico scritto nella routine."""
+    """[(routine, [esercizi])]: per ogni routine, gli esercizi il cui carico da usare (ultimo
+    carico di lavoro valido, o il gradino nuovo) è diverso dal carico scritto nella routine."""
     out = []
     for num in sorted(by_num):
         items = []
@@ -421,11 +448,17 @@ def routine_updates(by_num, sess, scheda, names):
             now = "ora %s" % m.fmt_num(a["rload"]) if a["rload"] is not None else "ora senza carico"
             items.append("%s %s kg%s (%s)" % (a["name"], m.fmt_num(a["load"]), tot, now))
         if items:
-            out.append("%s: %s" % (routine_label(by_num[num]), ", ".join(items)))
+            out.append((routine_label(by_num[num]), items))
     return out
 
 
 def build_message(workouts, routines, scheda, today, events=None):
+    """Messaggio in testo semplice."""
+    return compose(workouts, routines, scheda, today, events)[0]
+
+
+def compose(workouts, routines, scheda, today, events=None):
+    """(testo semplice, testo formattato in HTML di Telegram) dello stesso messaggio."""
     if events is None:
         events = scheda_events(scheda)
     by_num = folder_routines(routines, scheda)
@@ -436,17 +469,27 @@ def build_message(workouts, routines, scheda, today, events=None):
     num = next_session_num(sess, scheda, today)
     deload = plan.next_is_deload()
     names = italian_names(workouts)
-    date_txt = "%s %s" % (m.WEEKDAYS[today.weekday()], today.strftime("%d/%m/%Y"))
-    out = ["Buongiorno Luca — " + date_txt]
-    notes = []
+    weekday = m.WEEKDAYS[today.weekday()]
+    out = ["Buongiorno Luca — %s %s" % (weekday, today.strftime("%d/%m/%Y"))]
+    notes = []                            # [(simbolo, testo)]
     size, length = scheda["rotation_size"], scheda["deload"]["length"]
-    nxt = "%s (seduta %d di %d)" % (routine_label(by_num[num]), num, size)
+    label = routine_label(by_num[num])
+    nxt = "%s (seduta %d di %d)" % (label, num, size)
     if deload:
         nxt = "SCARICO %d/%d — %s" % (plan.next_index(), length, nxt)
 
+    def esc(s):
+        return html.escape(s, quote=False)
+
+    mt = re.match(r"^(.*?)\s*\((.*)\)$", label)       # "5 Lower B (femorali e glutei)"
+    short, focus = mt.groups() if mt else (label, "")
+    day_txt = "%s %s" % (weekday.capitalize(), today.strftime("%d/%m"))
+    load_tag = "🟦 <b>SCARICO %d/%d</b> · " % (plan.next_index(), length) if deload else ""
+    place = "seduta %d di %d%s" % (num, size, " · " + esc(focus) if focus else "")
+
     yesterday = today - dt.timedelta(days=1)
     if any(s["day"] == yesterday and s["num"] == scheda["walk_after_routine"] for s in sess):
-        notes.append(scheda["walk_line"])
+        notes.append(("🚶", scheda["walk_line"]))
 
     days = training_days(workouts, scheda)
     today_done = [w for w in workouts if not m.ignored_workout(w, scheda)
@@ -457,55 +500,71 @@ def build_message(workouts, routines, scheda, today, events=None):
     future = predict_days(days, today, not rest, remaining + 1)
     when = future[remaining].strftime("%d/%m")
     footer = []
+    next_html = "Prossima seduta: %s<b>%s</b> (%s)" % (load_tag, esc(short), place)
     if today_done:
-        out.append("Oggi: allenamento già registrato (%s). Prossima seduta: %s." % (today_done[-1]["title"].strip(), nxt))
+        title = today_done[-1]["title"].strip()
+        out.append("Oggi: allenamento già registrato (%s). Prossima seduta: %s." % (title, nxt))
+        blocks = ["<b>%s · Allenamento già registrato</b>\n%s" % (day_txt, esc(title)), next_html]
     elif rest:
         out.append("Oggi: riposo (%d giorni di allenamento di fila). Prossima seduta: %s." % (streak, nxt))
+        blocks = ["<b>%s · Riposo</b>\n%d giorni di allenamento di fila" % (day_txt, streak), next_html]
         if scheda.get("pool_line") and num not in scheda.get("pool_not_before_routines", []):
-            notes.append(scheda["pool_line"])
+            notes.append(("🏊", scheda["pool_line"]))
     else:
         out.append("Oggi: " + nxt)
+        blocks = ["<b>%s · %s</b>\n%s%s" % (day_txt, esc(short), load_tag, place if load_tag else place[0].upper() + place[1:])]
         no_step, drift = [], []
-        for rex in by_num[num].get("exercises", []):
+        for i, rex in enumerate(by_num[num].get("exercises", []), 1):
             a = advise(rex, sess, scheda, names, deload)
             out.append(a["line"])  # le note delle routine sono già in Hevy
+            blocks.append("<b>%d. %s</b>\n%s" % (i, esc(a["name"]), a["html"]))
             if a["no_step"]:
                 no_step.append(a["name"])
             if a["range_drift"]:
                 drift.append(a["range_drift"])
         if num in scheda.get("cardio_after_routines", []):
             out.append("- " + scheda["cardio_line"])
+            blocks.append("🏃 " + esc(scheda["cardio_line"]))
         if deload:
-            notes.insert(0, scheda["deload"]["note"])
+            notes.insert(0, ("🟦", scheda["deload"]["note"]))
         if no_step:
-            notes.append("Gradino non definito in scheda (uso %s kg): %s." % (
-                m.fmt_num(scheda["default_step_kg"]), ", ".join(no_step)))
+            notes.append(("⚠️", "Gradino non definito in scheda (uso %s kg): %s." % (
+                m.fmt_num(scheda["default_step_kg"]), ", ".join(no_step))))
         if drift:
-            notes.append("Range cambiato in routine: %s. Scrivimelo nella chat dell'agente, "
-                         "così la progressione riparte." % ", ".join(drift))
+            notes.append(("⚠️", "Range cambiato in routine: %s. Scrivimelo nella chat dell'agente, "
+                                "così la progressione riparte." % ", ".join(drift)))
 
     # avvisi sullo scarico
     if sess and sess[-1]["deload_last"]:
         nxt_deload = predict_days(days, today, not rest, plan.remaining() + 1)[-1]
-        notes.insert(0, "Scarico finito. Dalla prossima seduta si torna ai carichi di lavoro. "
-                        "Prossimo scarico previsto dal %s." % nxt_deload.strftime("%d/%m"))
+        notes.insert(0, ("✅", "Scarico finito. Dalla prossima seduta si torna ai carichi di lavoro. "
+                               "Prossimo scarico previsto dal %s." % nxt_deload.strftime("%d/%m")))
     elif not deload and remaining == 5:
-        notes.insert(0, "Scarico tra 5 sedute, previsto dal %s (schema 3-1-2-1). "
-                        "Per anticiparlo o rimandarlo scrivimelo nella chat dell'agente." % when)
+        notes.insert(0, ("🟦", "Scarico tra 5 sedute, previsto dal %s (schema 3-1-2-1). "
+                               "Per anticiparlo o rimandarlo scrivimelo nella chat dell'agente." % when))
     elif not deload and remaining == 2:
-        notes.insert(0, "Scarico tra 2 sedute, previsto dal %s." % when)
+        notes.insert(0, ("🟦", "Scarico tra 2 sedute, previsto dal %s." % when))
     if deload:
         footer.append("Routine Hevy: non toccarle durante lo scarico.")
+        foot_html = ["✏️ <b>Routine Hevy:</b> non toccarle durante lo scarico"]
     else:
         ups = routine_updates(by_num, sess, scheda, names)
-        footer.append("Routine da aggiornare in Hevy: " + ("; ".join(ups) if ups else "nessuna"))
+        footer.append("Routine da aggiornare in Hevy: "
+                      + ("; ".join("%s: %s" % (r, ", ".join(items)) for r, items in ups) if ups else "nessuna"))
+        foot_html = ["✏️ <b>Da aggiornare in Hevy:</b>" + ("" if ups else " nessuna")]
+        for r, items in ups:
+            foot_html.append("<u>%s</u>\n%s" % (esc(r), "\n".join("• " + esc(x) for x in items)))
     if deload:
         footer.append("Scarico in corso: %d/%d" % (plan.next_index(), length))
+        foot_html.append("📅 <b>Scarico in corso:</b> %d/%d" % (plan.next_index(), length))
     else:
         footer.append("Scarico: tra %d sedute (previsto %s)" % (remaining, when))
+        foot_html.append("📅 <b>Scarico:</b> tra %d sedute (previsto %s)" % (remaining, when))
 
-    notes += scheda.get("general_notes", [])
+    notes += [("ℹ️", n) for n in scheda.get("general_notes", [])]
     if notes:
-        out.append("Note: " + " ".join(notes))
+        out.append("Note: " + " ".join(n for _i, n in notes))
+        blocks.append("\n".join("%s %s" % (i, esc(n)) for i, n in notes))
     out += footer
-    return "\n".join(out)
+    blocks.append("\n".join(foot_html))
+    return "\n".join(out), "\n\n".join(blocks)
