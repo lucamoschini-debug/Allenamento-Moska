@@ -16,6 +16,7 @@ import morning  # noqa: E402
 D = dt.date
 SCHEDA = morning.load_scheda()
 SCHEDA["order_overrides"], SCHEDA["deload"]["commands"] = [], []   # richieste vere di Luca: fuori dai test
+REAL_RANGES = {tid: x.pop("ranges") for tid, x in SCHEDA["exercises"].items() if "ranges" in x}   # idem i range per data
 FOLDER = 4119706
 
 CHEST, TRAZ, TBAR, CURL, CORE = "7EB3F7C3", "72880C57", "08A2974E", "37FCC2BB", "D8911FC4"
@@ -133,7 +134,7 @@ class TestRotation(unittest.TestCase):
 
     def test_walk_the_day_after_lower_b(self):
         ws = [done("2026-12-04", 5)]
-        self.assertIn("Camminata in salita 40-60 minuti", msg(ws, D(2026, 12, 5)))
+        self.assertIn("Camminata in salita 45-60 min", msg(ws, D(2026, 12, 5)))
         self.assertNotIn("Camminata", msg(ws, D(2026, 12, 6)))
 
     def test_already_trained_today(self):
@@ -224,6 +225,21 @@ class TestProgression(unittest.TestCase):
         self.assertIn("— 50 kg (macchina 35 + 15 di dischi) (GRADINO +5 kg", line(msg(ws, D(2026, 12, 12)), "Hip Thrust"))
         self.assertEqual(ciclo.fmt_load(35, "macchina e dischi", 35), "35 kg (macchina 35 scarica)")
 
+    def test_exercise_added_outside_its_routine_is_ignored(self):
+        # Chest Press aggiunta in una Lower A, che non la prevede: resta la seduta della routine 1
+        ws = [done("2026-11-30", 1, [(CHEST, [st(27.5, 7)] * 3)]), done("2026-12-01", 2, [(CHEST, [st(40, 8)] * 3)])]
+        self.assertIn("— 27,5 kg (stesso carico, obiettivo +1 ripetizione (fino a 8); ultima volta 30/11",
+                      line(msg(ws, D(2026, 12, 3)), "Chest Press"))
+
+    def test_routine_load_is_most_frequent_then_highest(self):
+        r = json.loads(json.dumps(ROUTINES))
+        sets = ws_(27.5)
+        for loads, now in (((30, 27.5, 30), "ora 30"), ((25, 27.5, 30), "ora 30"), ((25, 25, 30), "ora 25")):
+            r[2]["exercises"][0]["sets"] = [sets[0]] + [dict(sets[1], weight_kg=w) for w in loads]
+            ws = [done("2026-11-30", 1, [(CHEST, [st(35, 7)] * 3)]), done("2026-12-01", 2)]
+            m = ciclo.build_message(ws, r, SCHEDA, D(2026, 12, 3))
+            self.assertIn("3 Push: Chest Press (Macchina) 35 kg (%s)" % now, m)
+
     def test_tbar_step_2_5(self):
         ws = [done("2026-11-30", 1, [(TBAR, [st(15, 8), st(17.5, 8), st(17.5, 8)])]), done("2026-12-01", 2)]
         m = ciclo.build_message(ws + [done("2026-12-03", 3), done("2026-12-04", 4), done("2026-12-05", 5)],
@@ -287,6 +303,81 @@ class TestProgression(unittest.TestCase):
         self.assertIn("- Dead Bug — 3 serie da 8 ripetizioni (niente progressione)", m)
 
 
+class TestRangeChange(unittest.TestCase):
+    """Dal 10/12 la Chest Press passa da 6-8 a 8-12 (routine 1 e 3)."""
+    def setUp(self):
+        self.sch = json.loads(json.dumps(SCHEDA))
+        self.sch["exercises"][CHEST]["ranges"] = {"2026-11-30": "6-8", "2026-12-10": "8-12"}
+        self.routines = json.loads(json.dumps(ROUTINES))
+        for r in self.routines[0], self.routines[2]:
+            r["exercises"][0]["sets"] = ws_(25, 3, 8, 12)
+
+    def msg(self, ws, today):
+        return ciclo.build_message(ws, self.routines, self.sch, today)
+
+    def test_first_session_uses_routine_load_then_normal_progression(self):
+        ws = [done("2026-12-04", 1, [(CHEST, [st(30, 8)] * 3)]), done("2026-12-05", 2)]      # al tetto del range vecchio
+        m = self.msg(ws, D(2026, 12, 10))
+        self.assertIn("— 3 serie da 8-12 ripetizioni — 25 kg (range nuovo, prima 6-8: si parte dal carico della routine; "
+                      "ultima volta 04/12: 3x8 a 30 kg)", line(m, "Chest Press"))
+        self.assertIn("Routine da aggiornare in Hevy: nessuna", m)
+        ws += [done("2026-12-10", 3, [(CHEST, [st(25, 12)] * 3)]), done("2026-12-12", 4), done("2026-12-13", 5)]
+        self.assertIn("— 27,5 kg (GRADINO", line(self.msg(ws, D(2026, 12, 15)), "Chest Press"))
+
+    def test_sessions_below_min_of_old_range_do_not_count(self):
+        # una sola seduta sotto il minimo col range nuovo: niente -1 gradino, anche se quella prima era a 7
+        ws = [done("2026-12-04", 1, [(CHEST, [st(25, 7)] * 3)]), done("2026-12-05", 2),
+              done("2026-12-10", 3, [(CHEST, [st(25, 7)] * 3)]), done("2026-12-12", 4), done("2026-12-13", 5)]
+        self.assertIn("— 25 kg (stesso carico", line(self.msg(ws, D(2026, 12, 15)), "Chest Press"))
+
+    def test_calibrated_exercise_is_not_calibrated_again(self):
+        self.sch["exercises"][TBAR]["ranges"] = {"2026-11-30": "6-8", "2026-12-10": "8-12"}
+        self.routines[0]["exercises"][2]["sets"] = ws_(20, 3, 8, 12)
+        ws = [done("2026-12-04", 1, [(TBAR, [st(22.5, 8)] * 3)])] + [done("2026-12-%02d" % d, n) for d, n in ((5, 2), (7, 3), (8, 4), (9, 5))]
+        self.assertIn("— 20 kg di dischi (range nuovo, prima 6-8", line(self.msg(ws, D(2026, 12, 11)), "Rematore T Bar"))
+
+    def test_restart_without_known_range(self):
+        # nessun range prima della data: si riparte dalla routine (es. esercizio rimesso in scheda leggero)
+        self.sch["exercises"][CHEST]["ranges"] = {"2026-12-10": "8-12"}
+        ws = [done("2026-12-04", 1, [(CHEST, [st(40, 12)] * 3)]), done("2026-12-05", 2)]
+        self.assertIn("— 25 kg (si riparte dal carico della routine; ultima volta 04/12", line(self.msg(ws, D(2026, 12, 10)), "Chest Press"))
+
+    def test_range_changed_in_hevy_but_not_recorded(self):
+        for r in self.routines[0], self.routines[2]:
+            r["exercises"][0]["sets"] = ws_(20, 3, 12, 15)
+        ws = [done("2026-12-11", 1, [(CHEST, [st(25, 12)] * 3)]), done("2026-12-12", 2)]
+        m = self.msg(ws, D(2026, 12, 14))
+        self.assertIn("— 20 kg (range nuovo, prima 8-12", line(m, "Chest Press"))
+        self.assertIn("Range cambiato in routine: Chest Press (Macchina) 8-12 -> 12-15. Scrivimelo", m)
+
+    def test_real_ranges_are_well_formed(self):
+        for tid, r in REAL_RANGES.items():
+            self.assertTrue(r, tid)
+            for day, rng in r.items():
+                D.fromisoformat(day)
+                self.assertRegex(rng, r"^\d+-\d+$")
+
+
+class TestReminders(unittest.TestCase):
+    def test_cardio_after_1_3_4_only(self):
+        ws, day = [], D(2026, 11, 30)
+        for num in range(1, 6):
+            m = msg(ws, day)
+            self.assertIn("(seduta %d di 5)" % num, m)
+            self.assertEqual("- Cardio leggero 15-20 min (cyclette" in m, num in (1, 3, 4), num)
+            ws.append(done(day.isoformat(), num))
+            day += dt.timedelta(days=2)
+
+    def test_pool_on_rest_days_but_not_before_a_lower(self):
+        ws = [done("2026-12-01", 1), done("2026-12-02", 2), done("2026-12-03", 3)]
+        self.assertIn("Piscina una volta a settimana, 30-45 min facili; stop se la spalla fa male.", msg(ws, D(2026, 12, 4)))  # poi 4 Pull
+        ws = [done("2026-12-01", 2), done("2026-12-02", 3), done("2026-12-03", 4)]
+        m = msg(ws, D(2026, 12, 4))                                                                                            # poi 5 Lower B
+        self.assertIn("Oggi: riposo", m)
+        self.assertNotIn("Piscina", m)
+        self.assertNotIn("Piscina", msg([], D(2026, 12, 4)))            # giorno di allenamento
+
+
 class TestDeload(unittest.TestCase):
     def test_deload_load_rounding(self):
         self.assertEqual(ciclo.deload_load(27.5, 2.5, SCHEDA), 22.5)   # -18%
@@ -340,7 +431,7 @@ class TestDeload(unittest.TestCase):
         m = msg(ws, D(2027, 1, 3))
         self.assertIn("Scarico finito. Dalla prossima seduta si torna ai carichi di lavoro. Prossimo scarico previsto dal", m)
         self.assertIn("— 27,5 kg (stesso carico", line(m, "Chest Press"))
-        self.assertIn("ultima volta 26/12", line(m, "Chest Press"))
+        self.assertIn("ultima volta 24/12", line(m, "Chest Press"))      # ultima routine pesante che la prevede (3 Push)
         self.assertIn("Scarico: tra 20 sedute", m)
 
     def test_only_sets_at_work_load_count(self):
@@ -391,6 +482,13 @@ class TestCommands(unittest.TestCase):
         self.assertIn("Scarico: tra 24 sedute", m)
         m = ciclo.build_message([done("2026-11-30", 1)], ROUTINES, sch, D(2026, 12, 1))   # vale dal giorno dopo
         self.assertIn("Scarico: tra 19 sedute", m)
+
+    def test_restart_count_after_a_pause(self):
+        ws = [done("2026-12-0%d" % d, d) for d in range(1, 6)] + [done("2026-12-22", 1), done("2026-12-23", 2)]
+        sch = json.loads(json.dumps(SCHEDA))
+        sch["deload"]["commands"] = [["2026-12-21", "riparti"]]
+        self.assertIn("Scarico: tra 18 sedute", ciclo.build_message(ws, ROUTINES, sch, D(2026, 12, 25)))   # contano solo le ultime 2
+        self.assertIn("Scarico: tra 13 sedute", msg(ws, D(2026, 12, 25)))                                  # senza comando: 7
 
     def test_events_apply_from_next_day(self):
         ws = [done("2026-11-30", 1), done("2026-12-01", 2)]

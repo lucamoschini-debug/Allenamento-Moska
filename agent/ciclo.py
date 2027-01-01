@@ -1,15 +1,16 @@
 """Scheda dal 30/11/2026: le routine della cartella Hevy sono la scheda.
 
-- Esercizi, serie, rep_range e note si leggono dalle routine della cartella
-  (scheda.json -> folder_id). scheda.json tiene solo le regole: gradini per
-  esercizio (codice Hevy), rotazione, scarico.
+- Esercizi, serie e rep_range si leggono dalle 5 routine della scheda in Hevy,
+  riconosciute dal codice (scheda.json -> routine_ids). scheda.json tiene le
+  regole: gradini e range per data di ogni esercizio, rotazione, scarico.
 - Rotazione a cicli: 1 -> 5, la prossima seduta è quella dopo l'ultima
   registrata. Riposo se oggi sarebbe il quarto giorno di fila.
 - Doppia progressione per esercizio, sulle sole sedute della scheda nuova
   non di scarico: almeno 2 serie al carico di lavoro, tutte al massimo del
   range -> +1 gradino; una sola serie al carico di lavoro -> "consolida";
   sotto il minimo (più di metà delle serie) per 2 sedute di fila -> -1 gradino;
-  altrimenti stesso carico, +1 ripetizione.
+  altrimenti stesso carico, +1 ripetizione. Se il range cambia, la prima seduta
+  usa il carico della routine. Gli esercizi aggiunti fuori routine non contano.
 - Scarico a sedute: dopo 20 sedute pesanti, 5 sedute di scarico; poi il
   conteggio riparte. Le date previste seguono lo schema 3-1-2-1.
 
@@ -65,11 +66,13 @@ def routine_label(r):
 
 
 def sessions(workouts, by_num, scheda, events=()):
-    """Sedute della scheda nuova, in ordine: dict(w, num, day, deload, deload_idx, deload_last).
+    """Sedute della scheda nuova, in ordine: dict(w, num, day, tids, deload, deload_idx, deload_last).
+    tids = esercizi previsti dalla routine della seduta: gli altri sono aggiunte.
     Una seduta è della scheda se l'allenamento viene da una sua routine
     (routine_id) o se il titolo inizia come le sue routine ("30/11 - 3 ...").
     Lo scarico si conta a sedute (vedi DeloadPlan); events sono i comandi
-    (giorno, "anticipa"|"ritarda"), validi dal giorno dopo."""
+    (giorno, "anticipa"|"ritarda"|"riparti"), validi dal giorno dopo."""
+    prescribed = {n: {e.get("exercise_template_id") for e in r.get("exercises", [])} for n, r in by_num.items()}
     ids = {r["id"]: n for n, r in by_num.items()}
     size = scheda["rotation_size"]
     out = []
@@ -82,7 +85,7 @@ def sessions(workouts, by_num, scheda, events=()):
             n = int(mt.group(1)) if mt and 1 <= int(mt.group(1)) <= size else None
         if n is None:
             continue
-        out.append({"w": w, "num": n, "day": m.to_rome(w["start_time"]).date()})
+        out.append({"w": w, "num": n, "day": m.to_rome(w["start_time"]).date(), "tids": prescribed[n]})
     plan = DeloadPlan(scheda)
     pending = sorted(events)
     for s in out:
@@ -102,6 +105,9 @@ class DeloadPlan:
         d = scheda["deload"]
         self.heavy, self.length = d["heavy_sessions"], d["length"]
         self.delay_step, self.max_delays = d["delay_sessions"], d["max_delays"]
+        self.restart()
+
+    def restart(self):
         self.count, self.target, self.delays = 0, self.heavy, 0
         self.forced, self.idx = False, 0          # idx > 0: scarico in corso, sedute fatte
 
@@ -123,13 +129,16 @@ class DeloadPlan:
             self.idx += 1
             s["deload"], s["deload_idx"], s["deload_last"] = True, self.idx, self.idx == self.length
             if self.idx == self.length:
-                self.count, self.target, self.delays, self.forced, self.idx = 0, self.heavy, 0, False, 0
+                self.restart()
         else:
             self.count += 1
             s["deload"], s["deload_idx"], s["deload_last"] = False, 0, False
 
     def command(self, cmd):
         """Applica un comando; restituisce "ok", "in_corso" o "limite"."""
+        if cmd == "riparti":              # una pausa vale come scarico: si riconta da zero
+            self.restart()
+            return "ok"
         if self.in_deload():
             return "in_corso"
         if cmd == "anticipa":
@@ -222,6 +231,7 @@ def work_load(ws):
 
 def history(tid, sess, scheda):
     """Sedute valide (non di scarico) con l'esercizio, dalla più recente: [(day, ws)].
+    Conta solo se la routine della seduta prevede l'esercizio (non se è un'aggiunta).
     Con "only_routines" in scheda.json contano solo le sedute di quelle routine;
     con "history_ids" valgono anche le sedute fatte sotto altri codici Hevy
     (stesso esercizio con un altro attrezzo, stesso carico totale)."""
@@ -231,13 +241,19 @@ def history(tid, sess, scheda):
     tids = {tid} | set(cfg.get("history_ids", []))
     out = []
     for s in reversed(sess):
-        if s["deload"] or (only and s["num"] not in only):
+        if s["deload"] or not (tids & s["tids"]) or (only and s["num"] not in only):
             continue
         ws = [x for e in s["w"].get("exercises", []) if e.get("exercise_template_id") in tids
               for x in e.get("sets", []) if x.get("type") in types and x.get("reps")]
         if ws:
             out.append((s["day"], ws))
     return out
+
+
+def range_at(cfg, day):
+    """Range ("6-8") in vigore quel giorno secondo scheda.json -> ranges, None se non si sa."""
+    dates = [x for x in cfg.get("ranges", {}) if dt.date.fromisoformat(x) <= day]
+    return cfg["ranges"][max(dates)] if dates else None
 
 
 def deload_load(load, step, scheda, min_load=0):
@@ -285,7 +301,7 @@ def advise(rex, sess, scheda, names, deload):
     work = [x for x in rex.get("sets", []) if x.get("type") != "warmup"]
     rr = next((x["rep_range"] for x in work if x.get("rep_range") and x["rep_range"].get("start")), None)
     n = len(work)
-    out = {"name": name, "update": None, "no_step": False, "load": None, "rload": None}
+    out = {"name": name, "update": None, "no_step": False, "load": None, "rload": None, "range_drift": None}
 
     if cfg.get("core") or rr is None:
         reps = [x.get("reps") for x in work if x.get("reps")]
@@ -300,14 +316,22 @@ def advise(rex, sess, scheda, names, deload):
     unit = cfg.get("unit")
     base_kg = cfg.get("base_kg", 0)          # peso della macchina scarica, compreso nel carico
     rloads = [m._w(x) for x in work if x.get("weight_kg")]
-    rload = Counter(rloads).most_common(1)[0][0] if rloads else None
+    c = Counter(rloads)                      # carico della routine: il più frequente, a parità il più alto
+    rload = max(c, key=lambda l: (c[l], l)) if c else None
     out["rload"] = rload
-    hist = history(tid, sess, scheda)
+    done = history(tid, sess, scheda)
+    hist, rng = done, "%d-%d" % (lo, hi)
+    if cfg.get("ranges"):                    # valgono solo le ultime sedute fatte con il range attuale
+        n_same = next((i for i, (d, _w) in enumerate(done) if range_at(cfg, d) != rng), len(done))
+        hist = done[:n_same]
+        known = cfg["ranges"][max(cfg["ranges"])]
+        if known != rng:
+            out["range_drift"] = "%s %s -> %s" % (name, known, rng)
     per_leg = " (%d per gamba)" % (n // 2) if cfg.get("per_leg") else ""
     head = "- %s — %d serie%s da %d-%d ripetizioni — " % (name, n, per_leg, lo, hi)
-    last = "; " + _last_txt(*hist[0]) if hist else ""
+    last = "; " + _last_txt(*done[0]) if done else ""
 
-    if not hist and (rload is None or cfg.get("calibrate")):
+    if not hist and (rload is None or (cfg.get("calibrate") and not done)):
         hint = " (in routine %s)" % fmt_load(rload, unit, base_kg) if rload else ""
         rpe = "RPE 6" if deload else "RPE 8"
         out["line"] = head + "da tarare: scegli il carico con %s%s; il carico usato diventa la base" % (rpe, hint)
@@ -322,7 +346,12 @@ def advise(rex, sess, scheda, names, deload):
         return out
 
     if not hist:
-        out["line"] = head + "%s (carico della routine, prima seduta)" % fmt_load(base, unit, base_kg)
+        why = "carico della routine, prima seduta"
+        if done:
+            before = range_at(cfg, done[0][0])
+            why = ("range nuovo, prima %s: si parte dal carico della routine" % before if before
+                   else "si riparte dal carico della routine")
+        out["line"] = head + "%s (%s%s)" % (fmt_load(base, unit, base_kg), why, last)
         out["load"] = base
         return out
 
@@ -373,7 +402,7 @@ def italian_names(workouts):
 
 
 def scheda_events(scheda):
-    """Comandi di scarico scritti in scheda.json: [(giorno, "anticipa"|"ritarda")]."""
+    """Comandi di scarico scritti in scheda.json: [(giorno, "anticipa"|"ritarda"|"riparti")]."""
     return [(dt.date.fromisoformat(d), c) for d, c in scheda["deload"].get("commands", [])]
 
 
@@ -432,19 +461,28 @@ def build_message(workouts, routines, scheda, today, events=None):
         out.append("Oggi: allenamento già registrato (%s). Prossima seduta: %s." % (today_done[-1]["title"].strip(), nxt))
     elif rest:
         out.append("Oggi: riposo (%d giorni di allenamento di fila). Prossima seduta: %s." % (streak, nxt))
+        if scheda.get("pool_line") and num not in scheda.get("pool_not_before_routines", []):
+            notes.append(scheda["pool_line"])
     else:
         out.append("Oggi: " + nxt)
-        no_step = []
+        no_step, drift = [], []
         for rex in by_num[num].get("exercises", []):
             a = advise(rex, sess, scheda, names, deload)
             out.append(a["line"])  # le note delle routine sono già in Hevy
             if a["no_step"]:
                 no_step.append(a["name"])
+            if a["range_drift"]:
+                drift.append(a["range_drift"])
+        if num in scheda.get("cardio_after_routines", []):
+            out.append("- " + scheda["cardio_line"])
         if deload:
             notes.insert(0, scheda["deload"]["note"])
         if no_step:
             notes.append("Gradino non definito in scheda (uso %s kg): %s." % (
                 m.fmt_num(scheda["default_step_kg"]), ", ".join(no_step)))
+        if drift:
+            notes.append("Range cambiato in routine: %s. Scrivimelo nella chat dell'agente, "
+                         "così la progressione riparte." % ", ".join(drift))
 
     # avvisi sullo scarico
     if sess and sess[-1]["deload_last"]:

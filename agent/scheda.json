@@ -27,7 +27,18 @@
   ],
   "rest_after_consecutive_days": 3,
   "walk_after_routine": 5,
-  "walk_line": "Camminata in salita 40-60 minuti (non registrarla in Hevy).",
+  "walk_line": "Camminata in salita 45-60 min (non registrarla in Hevy).",
+  "cardio_after_routines": [
+    1,
+    3,
+    4
+  ],
+  "cardio_line": "Cardio leggero 15-20 min (cyclette, ellittica o tapis roulant inclinato, ritmo da conversazione)",
+  "pool_line": "Piscina una volta a settimana, 30-45 min facili; stop se la spalla fa male.",
+  "pool_not_before_routines": [
+    2,
+    5
+  ],
   "ignore_workout_titles_starting_with": [
     "Core"
   ],
@@ -46,8 +57,13 @@
     "length": 5,
     "delay_sessions": 5,
     "max_delays": 2,
-    "commands_help": "Comandi scritti da Luca nella chat con Claude: [\"AAAA-MM-GG\", \"anticipa\"|\"ritarda\"], validi dal giorno dopo.",
-    "commands": [],
+    "commands_help": "Comandi scritti da Luca nella chat con Claude: [\"AAAA-MM-GG\", \"anticipa\"|\"ritarda\"|\"riparti\"], validi dal giorno dopo. riparti = il conteggio delle sedute pesanti torna a zero (es. una pausa che vale come scarico).",
+    "commands": [
+      [
+        "2026-12-21",
+        "riparti"
+      ]
+    ],
     "min_factor": 0.8,
     "max_factor": 0.85,
     "note": "SCARICO: stesse serie della routine, carichi -15/20% (arrotondati al gradino), RPE 6 (3-4 ripetizioni in riserva), nessuna serie a cedimento, stessi riposi. Non toccare le routine in Hevy. Le sedute di scarico non contano per la progressione."
@@ -56,44 +72,86 @@
   "exercises": {
     "7EB3F7C3": {
       "name": "Chest Press (Macchina)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "6-8",
+        "2027-01-02": "8-12"
+      }
     },
     "72880C57": {
       "name": "Trazione verticale (macchina)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "6-8",
+        "2027-01-02": "8-12"
+      }
+    },
+    "473CF5B8": {
+      "name": "Lat Pulldown (Macchina)",
+      "step_kg": 2.5,
+      "unit": "dischi",
+      "ranges": {
+        "2027-01-02": "8-12"
+      }
     },
     "08A2974E": {
       "name": "Rematore T Bar",
       "step_kg": 2.5,
       "unit": "dischi",
-      "calibrate": true
+      "calibrate": true,
+      "ranges": {
+        "2026-11-30": "6-8",
+        "2027-01-02": "8-12"
+      }
     },
     "93A552C6": {
       "name": "Pushdown Tricipiti",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "8-12"
+      }
     },
     "37FCC2BB": {
       "name": "Curl Bicipiti (Manubrio)",
       "step_kg": 2,
-      "unit": "manubri"
+      "unit": "manubri",
+      "ranges": {
+        "2026-11-30": "8-12"
+      }
     },
     "0EB695C9": {
       "name": "Leg Press Orizzontale (Macchina)",
-      "step_kg": 10
+      "step_kg": 10,
+      "ranges": {
+        "2026-11-30": "6-8",
+        "2027-01-02": "4-6"
+      }
     },
     "3D1CDC75": {
       "name": "Belt Squat (Macchina)",
       "step_kg": 5,
       "unit": "dischi",
-      "calibrate": true
+      "calibrate": true,
+      "ranges": {
+        "2026-11-30": "8-10",
+        "2027-01-02": "4-6"
+      }
     },
     "75A4F6C4": {
       "name": "Leg Extension (Macchina)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "12-15",
+        "2027-01-02": "10-15"
+      }
     },
     "11A123F3": {
       "name": "Leg Curl Seduto (Macchina)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "12-15",
+        "2027-01-02": "10-15"
+      }
     },
     "062AB91A": {
       "name": "Calf Raise Seduto",
@@ -101,12 +159,19 @@
       "unit": "dischi",
       "only_routines": [
         5
-      ]
+      ],
+      "ranges": {
+        "2026-11-30": "15-20"
+      }
     },
     "91237BDD": {
       "name": "Calf Press (Macchina)",
       "step_kg": 10,
-      "calibrate": true
+      "calibrate": true,
+      "ranges": {
+        "2026-11-30": "12-15",
+        "2027-01-02": "15-20"
+      }
     },
     "D8911FC4": {
       "name": "Dead Bug",
@@ -115,62 +180,105 @@
     "3A6FA3D1": {
       "name": "Panca Inclinata (Multipower)",
       "step_kg": 5,
-      "unit": "multipower"
+      "unit": "multipower",
+      "ranges": {
+        "2026-11-30": "6-8",
+        "2027-01-02": "8-12"
+      }
     },
     "3601968B": {
       "name": "Panca Piana (Manubrio)",
       "step_kg": 2,
-      "unit": "manubri"
+      "unit": "manubri",
+      "ranges": {
+        "2026-11-30": "6-8",
+        "2027-01-02": "8-12"
+      }
     },
     "78683336": {
       "name": "Croci (Macchina)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "8-12"
+      }
     },
     "94B7239B": {
       "name": "Pushdown Tricipiti con Corda",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "8-12"
+      }
     },
     "8B5BED30": {
       "name": "Pushdown Tricipiti Presa Inversa",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2027-01-02": "8-12"
+      }
     },
     "875F585F": {
       "name": "Skullcrusher (Bilanciere)",
       "step_kg": 2.5,
       "unit": "bilanciere",
-      "calibrate": true
+      "calibrate": true,
+      "ranges": {
+        "2026-11-30": "10-15"
+      }
     },
     "D5D0354D": {
       "name": "Alzate Laterali (Macchina)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "12-15"
+      }
     },
     "1DF4A847": {
       "name": "Rematore Seduto (Macchina)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "6-8",
+        "2027-01-02": "8-12"
+      }
     },
     "D0C4A899": {
       "name": "Rematore al Cavo a Braccio Singolo",
       "step_kg": 2.5,
-      "unit": "un braccio"
+      "unit": "un braccio",
+      "ranges": {
+        "2026-11-30": "8-12"
+      }
     },
     "BE640BA0": {
       "name": "Face Pull",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "12-15"
+      }
     },
     "36E8F14E": {
       "name": "Bicipiti Martello (Cavo)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "8-12"
+      }
     },
     "4F942934": {
       "name": "Curl su Panca Scott (Bilanciere)",
       "step_kg": 2.5,
-      "unit": "bilanciere"
+      "unit": "bilanciere",
+      "ranges": {
+        "2026-11-30": "8-12"
+      }
     },
     "68CE0B9B": {
       "name": "Hip Thrust (macchina)",
       "step_kg": 5,
       "unit": "macchina e dischi",
-      "base_kg": 35
+      "base_kg": 35,
+      "ranges": {
+        "2026-11-30": "6-8",
+        "2027-01-02": "4-6"
+      }
     },
     "2B4B7310": {
       "name": "Stacco da Terra Rumeno (Bilanciere)",
@@ -178,7 +286,10 @@
       "unit": "bilanciere",
       "history_ids": [
         "72CFFAD5"
-      ]
+      ],
+      "ranges": {
+        "2026-11-30": "6-8"
+      }
     },
     "72CFFAD5": {
       "name": "Stacco da Terra Rumeno (Manubrio)",
@@ -190,11 +301,19 @@
       "name": "Single Leg Press (Macchina)",
       "step_kg": 10,
       "calibrate": true,
-      "per_leg": true
+      "per_leg": true,
+      "ranges": {
+        "2026-11-30": "10-15",
+        "2027-01-02": "8-12"
+      }
     },
     "B8127AD1": {
       "name": "Leg Curl Sdraiato (Macchina)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "12-15",
+        "2027-01-02": "10-15"
+      }
     },
     "BF6ECE89": {
       "name": "Step Up Manubrio",
@@ -203,7 +322,10 @@
     },
     "F4B4C6EE": {
       "name": "Abduzione Anche (Macchina)",
-      "step_kg": 2.5
+      "step_kg": 2.5,
+      "ranges": {
+        "2026-11-30": "15-20"
+      }
     },
     "BD0AD077": {
       "name": "Bird Dog",
@@ -212,5 +334,6 @@
   },
   "general_notes": [
     "Dolore acuto, notturno o persistente: fisioterapista."
-  ]
+  ],
+  "ranges_help": "exercises.*.ranges: range di ripetizioni in vigore da ogni data. Hevy non salva il range negli allenamenti: se cambia in routine va aggiunto qui. Le sedute con un range diverso da quello attuale, o precedenti alla prima data, non contano per la progressione."
 }
